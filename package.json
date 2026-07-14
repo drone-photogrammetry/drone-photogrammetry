@@ -1,0 +1,32 @@
+{
+  "name": "dronephotogrammetry-org",
+  "version": "1.0.0",
+  "description": "Python for Drone Photogrammetry & Orthomosaic Pipelines — static site built with Eleventy.",
+  "type": "commonjs",
+  "private": true,
+  "scripts": {
+    "icons": "node scripts/icons.js",
+    "prebuild": "node scripts/icons.js",
+    "build": "eleventy",
+    "serve": "eleventy --serve",
+    "clean": "rm -rf _site",
+    "cf:preview": "npm run build && wrangler dev",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@11ty/eleventy": "^3.0.0",
+    "@11ty/eleventy-plugin-syntaxhighlight": "^5.0.0",
+    "@vscode/markdown-it-katex": "^1.1.2",
+    "markdown-it": "^14.1.0",
+    "markdown-it-anchor": "^9.2.0",
+    "markdown-it-task-lists": "^2.1.1",
+    "png-to-ico": "^3.0.0",
+    "sharp": "^0.34.1",
+    "wrangler": "^4.95.0"
+  },
+  "dependencies": {
+    "katex": "^0.16.47",
+    "mermaid": "^11.15.0"
+  }
+}

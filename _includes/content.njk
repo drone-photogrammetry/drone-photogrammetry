@@ -1,0 +1,122 @@
+{% extends "base.njk" %}
+
+{% macro navtree(nodes, currentUrl) %}
+<ul class="tree">
+  {% for node in nodes %}
+  {% set isCurrent = (node.url == currentUrl) %}
+  {% set isAncestor = currentUrl.startsWith(node.url) %}
+  <li class="tree-item{% if isCurrent %} is-current{% endif %}{% if node.children.length %} has-children{% endif %}">
+    <a href="{{ site.url }}{{ node.url }}"{% if isCurrent %} aria-current="page"{% endif %}>{{ node.title }}</a>
+    {% if node.children.length and isAncestor %}
+      {{ navtree(node.children, currentUrl) }}
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+
+{% block body %}
+{% set crumbs = page.url | breadcrumbs %}
+{% set kids = page.url | childrenOf %}
+{% set sibs = page.url | siblingsOf %}
+{% set currentSection = null %}
+{% for s in sections %}{% if page.url.startsWith(s.url) %}{% set currentSection = s %}{% endif %}{% endfor %}
+
+<div class="content-layout">
+  <aside class="content-sidebar" aria-label="Section navigation">
+    {% if currentSection %}
+    <div class="sidebar-heading" style="--accent: {{ currentSection.color }}">
+      <span class="sidebar-heading-icon">{{ currentSection.icon | safe }}</span>
+      {{ currentSection.label }}
+    </div>
+    {% set sectionNode = currentSection.url | childrenOf %}
+    <a class="sidebar-root{% if page.url == currentSection.url %} is-current{% endif %}" href="{{ site.url }}{{ currentSection.url }}"{% if page.url == currentSection.url %} aria-current="page"{% endif %}>Overview</a>
+    {{ navtree(sectionNode, page.url) }}
+    {% endif %}
+  </aside>
+
+  <article class="article" style="{% if currentSection %}--accent: {{ currentSection.color }}{% endif %}">
+    <nav class="breadcrumbs" aria-label="Breadcrumb">
+      <ol>
+        {% for c in crumbs %}
+        <li>
+          {% if loop.last %}
+          <span aria-current="page">{{ c.title }}</span>
+          {% else %}
+          <a href="{{ site.url }}{{ c.url }}">{{ c.title }}</a>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+    </nav>
+
+    <div class="article-body">
+      {{ content | safe }}
+    </div>
+
+    {% if kids.length or sibs.length %}
+    <nav class="related" aria-label="Related content">
+      {% if kids.length %}
+      <div class="related-group">
+        <h2 class="related-heading">Explore deeper</h2>
+        <div class="related-grid">
+          {% for k in kids %}
+          <a class="related-card" href="{{ site.url }}{{ k.url }}">
+            <span class="related-title">{{ k.title }}</span>
+            {% if k.summary %}<span class="related-summary">{{ k.summary }}</span>{% endif %}
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+      {% if sibs.length %}
+      <div class="related-group">
+        <h2 class="related-heading">Related in this topic</h2>
+        <div class="related-grid">
+          {% for k in sibs %}
+          <a class="related-card" href="{{ site.url }}{{ k.url }}">
+            <span class="related-title">{{ k.title }}</span>
+            {% if k.summary %}<span class="related-summary">{{ k.summary }}</span>{% endif %}
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+    </nav>
+    {% endif %}
+  </article>
+
+  <aside class="content-toc" aria-label="On this page">
+    <div class="toc-heading">On this page</div>
+    <nav class="toc" data-toc></nav>
+  </aside>
+</div>
+{% endblock %}
+
+{% block jsonld %}
+{% set crumbs = page.url | breadcrumbs %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "headline": {{ title | dump | safe }},
+      "description": {{ (description or site.description) | dump | safe }},
+      "inLanguage": "{{ site.locale }}",
+      "url": {{ (page.url | absoluteUrl(site.url)) | dump | safe }},
+      "isPartOf": { "@type": "WebSite", "name": {{ site.name | dump | safe }}, "url": "{{ site.url }}" },
+      "publisher": { "@type": "Organization", "name": {{ site.shortName | dump | safe }} }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {% for c in crumbs %}
+        { "@type": "ListItem", "position": {{ loop.index }}, "name": {{ c.title | dump | safe }}, "item": {{ (c.url | absoluteUrl(site.url)) | dump | safe }} }{% if not loop.last %},{% endif %}
+        {% endfor %}
+      ]
+    }
+  ]
+}
+</script>
+{% endblock %}

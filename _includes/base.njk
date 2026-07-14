@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="{{ site.locale }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  {% set pageTitle = title or site.name %}
+  {% set metaDesc = description or site.description %}
+  {% set canonical = (page.url | absoluteUrl(site.url)) %}
+  {% set brandedTitle = pageTitle + " · " + site.shortName %}
+  <title>{% if page.url == "/" %}{{ site.name }}{% elif (brandedTitle | length) <= 60 %}{{ brandedTitle }}{% else %}{{ pageTitle }}{% endif %}</title>
+  <meta name="description" content="{{ metaDesc }}">
+  <link rel="canonical" href="{{ canonical }}">
+  <meta name="theme-color" content="{{ site.themeColor }}">
+  {% if noindex %}<meta name="robots" content="noindex, follow">{% else %}<meta name="robots" content="index, follow, max-image-preview:large">{% endif %}
+
+  <!-- Open Graph / Twitter -->
+  {% set ogImage = '/assets/og-image.png' | absoluteUrl(site.url) %}
+  <meta property="og:type" content="{% if page.url == '/' %}website{% else %}article{% endif %}">
+  <meta property="og:site_name" content="{{ site.shortName }}">
+  <meta property="og:locale" content="{{ site.ogLocale }}">
+  <meta property="og:title" content="{{ pageTitle }}">
+  <meta property="og:description" content="{{ metaDesc }}">
+  <meta property="og:url" content="{{ canonical }}">
+  <meta property="og:image" content="{{ ogImage }}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="{{ site.name }} — social preview">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{ pageTitle }}">
+  <meta name="twitter:description" content="{{ metaDesc }}">
+  <meta name="twitter:image" content="{{ ogImage }}">
+  <meta name="twitter:image:alt" content="{{ site.name }} — social preview">
+
+  <!-- Icons & PWA -->
+  <link rel="icon" href="/assets/icons/favicon.ico" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon-180.png">
+  <link rel="manifest" href="/manifest.json">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="{{ site.shortName }}">
+  <meta name="application-name" content="{{ site.shortName }}">
+
+  <link rel="stylesheet" href="/assets/css/styles.css?v={{ assets.css }}">
+  <link rel="stylesheet" href="/assets/vendor/katex/katex.min.css?v={{ assets.katex }}">
+
+  {% block head %}{% endblock %}
+  {% block jsonld %}
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "name": {{ (title or site.name) | dump | safe }},
+    "description": {{ (description or site.description) | dump | safe }},
+    "url": {{ (page.url | absoluteUrl(site.url)) | dump | safe }},
+    "isPartOf": { "@type": "WebSite", "name": {{ site.name | dump | safe }}, "url": "{{ site.url }}" }
+  }
+  </script>
+  {% endblock %}
+</head>
+<body data-page="{{ page.url }}">
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="{{ site.url }}/" aria-label="{{ site.name }} — home">
+        <img class="brand-logo" src="/assets/logo.svg" width="40" height="40" alt="">
+        <span class="brand-text">
+          <span class="brand-name">Drone Photogrammetry</span>
+          <span class="brand-sub">Python Pipelines</span>
+        </span>
+      </a>
+
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Toggle navigation">
+        <span class="nav-toggle-bar"></span>
+        <span class="nav-toggle-bar"></span>
+        <span class="nav-toggle-bar"></span>
+      </button>
+
+      <nav class="primary-nav" id="primary-nav" aria-label="Primary">
+        <ul>
+          <li>
+            <a href="{{ site.url }}/" class="nav-link{% if page.url == '/' %} is-active{% endif %}"{% if page.url == '/' %} aria-current="page"{% endif %}>
+              <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M9 20v-6h6v6"/></svg></span>
+              <span class="nav-text">Home</span>
+            </a>
+          </li>
+          {% for s in sections %}
+          <li>
+            <a href="{{ site.url }}{{ s.url }}" class="nav-link{% if page.url.startsWith(s.url) %} is-active{% endif %}"{% if page.url.startsWith(s.url) %} aria-current="page"{% endif %} style="--accent: {{ s.color }}">
+              <span class="nav-icon">{{ s.icon | safe }}</span>
+              <span class="nav-text">{{ s.label }}</span>
+            </a>
+          </li>
+          {% endfor %}
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="site-main">
+    {% block body %}{{ content | safe }}{% endblock %}
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <img src="/assets/logo.svg" width="36" height="36" alt="">
+        <div>
+          <p class="footer-name">{{ site.shortName }}</p>
+          <p class="footer-tag">Python-driven UAV mapping &amp; orthomosaic pipelines.</p>
+        </div>
+      </div>
+      <nav class="footer-nav" aria-label="Footer">
+        <p class="footer-heading">Sections</p>
+        <ul>
+          <li><a href="{{ site.url }}/">Home</a></li>
+          {% for s in sections %}
+          <li><a href="{{ site.url }}{{ s.url }}">{{ s.label }}</a></li>
+          {% endfor %}
+        </ul>
+      </nav>
+    </div>
+    <div class="footer-bottom">
+      <p>&copy; {{ '' | year }} {{ site.shortName }}. Built with Eleventy.</p>
+      <a class="footer-github" href="https://github.com/drone-photogrammetry" aria-label="Drone Photogrammetry on GitHub">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.73.5.5 5.73.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.23 2.75.11 3.04.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.2.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.73 18.27.5 12 .5Z"/></svg>
+        <span>GitHub</span>
+      </a>
+    </div>
+  </footer>
+
+  <script src="/assets/js/app.js?v={{ assets.js }}" defer></script>
+</body>
+</html>

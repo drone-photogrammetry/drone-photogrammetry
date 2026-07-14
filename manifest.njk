@@ -1,0 +1,23 @@
+---
+permalink: /manifest.json
+eleventyExcludeFromCollections: true
+---
+{
+  "name": {{ site.name | dump | safe }},
+  "short_name": {{ site.shortName | dump | safe }},
+  "description": {{ site.description | dump | safe }},
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": {{ site.backgroundColor | dump | safe }},
+  "theme_color": {{ site.themeColor | dump | safe }},
+  "lang": "{{ site.locale }}",
+  "categories": ["education", "productivity", "utilities"],
+  "icons": [
+    { "src": "/assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/icons/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

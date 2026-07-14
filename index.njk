@@ -1,0 +1,98 @@
+---
+permalink: /index.html
+---
+{% extends "base.njk" %}
+
+{% block body %}
+<section class="hero">
+  <div class="hero-inner">
+    <div class="hero-logo">
+      <img src="/assets/logo.svg" width="160" height="160" alt="Drone photogrammetry logo" fetchpriority="high">
+    </div>
+    <h1 class="hero-title">Python for Drone Photogrammetry<span class="hero-title-amp"> &amp; </span>Orthomosaic Pipelines</h1>
+    <p class="hero-lede">
+      Build reproducible, Python-driven photogrammetry pipelines for drone mapping. Automate image
+      alignment, ground control point optimization, DEM/DSM generation, and export workflows with
+      battle-tested open-source tooling.
+    </p>
+    <p class="hero-text">
+      This site is for UAV operators, surveying technicians, and Python GIS developers who need to
+      move past black-box mapping software. Every guide treats photogrammetry as a deterministic
+      software-engineering discipline — strict data schemas, explicit geospatial alignment, and
+      automated resource controls that scale from a single mission to enterprise fleet operations.
+    </p>
+    <p class="hero-text">
+      You'll find production-grade solutions to the failures that actually break mapping jobs: RAM
+      exhaustion during dense matching, silent CRS drift, alignment convergence failures, and batch
+      scaling bottlenecks — each with copy-ready Python you can drop into your own pipeline.
+    </p>
+    <div class="hero-cta">
+      {% for s in sections %}
+      <a class="cta-button" href="{{ site.url }}{{ s.url }}" style="--accent: {{ s.color }}">
+        <span class="cta-icon">{{ s.icon | safe }}</span>
+        <span class="cta-label">{{ s.label }}</span>
+        <span class="cta-arrow" aria-hidden="true">→</span>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="home-sections">
+  <div class="section-head">
+    <h2>What you'll find here</h2>
+    <p>Four focused areas, each a complete workflow from ingestion to survey-grade export.</p>
+  </div>
+  <div class="card-grid">
+    {% for s in sections %}
+    {% set topics = s.url | childrenOf %}
+    <article class="section-card" style="--accent: {{ s.color }}">
+      <div class="section-card-head">
+        <span class="section-card-icon">{{ s.icon | safe }}</span>
+        <h3><a href="{{ site.url }}{{ s.url }}">{{ s.url | titleOf }}</a></h3>
+      </div>
+      <p class="section-card-blurb">{{ s.blurb }}</p>
+      <ul class="section-card-links">
+        {% for t in topics %}
+        <li><a href="{{ site.url }}{{ t.url }}">{{ t.title }}</a></li>
+        {% endfor %}
+      </ul>
+      <a class="section-card-more" href="{{ site.url }}{{ s.url }}">Open section <span aria-hidden="true">→</span></a>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="home-featured">
+  <div class="section-head">
+    <h2>Start here: popular deep-dive fixes</h2>
+    <p>Battle-tested, copy-ready solutions to the failures that actually break mapping jobs.</p>
+  </div>
+  <div class="related-grid">
+    {% for s in sections %}
+      {% for t in (s.url | childrenOf) %}
+        {% for leaf in t.children %}
+    <a class="related-card" href="{{ site.url }}{{ leaf.url }}" style="--accent: {{ s.color }}">
+      <span class="related-eyebrow">{{ s.label }}</span>
+      <span class="related-title">{{ leaf.title }}</span>
+      {% if leaf.summary %}<span class="related-summary">{{ leaf.summary }}</span>{% endif %}
+    </a>
+        {% endfor %}
+      {% endfor %}
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}
+
+{% block jsonld %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "name": {{ site.name | dump | safe }},
+  "url": "{{ site.url }}",
+  "description": {{ site.description | dump | safe }},
+  "inLanguage": "{{ site.locale }}"
+}
+</script>
+{% endblock %}

@@ -1,0 +1,33 @@
+---
+permalink: /404.html
+eleventyExcludeFromCollections: true
+noindex: true
+title: Page not found
+description: The page you requested could not be found. Head back to the home page or browse the main sections.
+---
+{% extends "base.njk" %}
+
+{% block body %}
+<section class="hero">
+  <div class="hero-inner">
+    <div class="hero-logo">
+      <img src="/assets/logo.svg" width="120" height="120" alt="Drone photogrammetry logo">
+    </div>
+    <h1 class="hero-title">404 — Page not found</h1>
+    <p class="hero-lede">The page you're looking for doesn't exist or may have moved.</p>
+    <p class="hero-text">Jump back to the home page, or pick one of the main sections below.</p>
+    <div class="hero-cta">
+      <a class="cta-button" href="{{ site.url }}/" style="--accent: #0e7490">
+        <span class="cta-label">Go to home</span>
+        <span class="cta-arrow" aria-hidden="true">→</span>
+      </a>
+      {% for s in sections %}
+      <a class="cta-button" href="{{ site.url }}{{ s.url }}" style="--accent: {{ s.color }}">
+        <span class="cta-icon">{{ s.icon | safe }}</span>
+        <span class="cta-label">{{ s.label }}</span>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endblock %}
