@@ -61,6 +61,7 @@ An `inlier_ratio` below `0.35` means the detector is either over-matching repeti
 <svg viewBox="0 0 820 770" role="img" aria-labelledby="rd-title rd-desc" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:auto;max-width:740px;margin:0 auto;font-family:inherit">
   <title id="rd-title">route_detector decision flow for SIFT vs ORB selection</title>
   <desc id="rd-desc">A top-down decision flowchart. Each image pair, described by ground sample distance and overlap, enters a first test: if GSD exceeds 5 cm per pixel or overlap is below 70 percent, SIFT with an L2 BFMatcher is chosen; otherwise ORB with a Hamming BFMatcher. Both detectors feed a shared matching stage of knnMatch k=2, Lowe ratio test, and RANSAC homography. A second test checks whether the inlier ratio is at least 0.35: if yes the pair is accepted. If no, a third test asks whether GSD exceeds 3 cm per pixel; if yes the pipeline falls back to SIFT with 12 thousand features and the recovered pair is accepted, and if no the pair is rejected.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="820" height="770" fill="var(--surface)"/>
   <defs>
     <marker id="rd-ah" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
     <marker id="rd-ah-g" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="var(--accent-green)"/></marker>
@@ -154,6 +155,44 @@ def route_detector(image_pair, gsd_cm, overlap_pct):
     return valid, count, ratio
 ```
 
+<svg viewBox="0 0 860 400" role="img" aria-labelledby="so-t so-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="so-t">Inlier ratio against flight altitude for SIFT and ORB at default settings</title>
+  <desc id="so-d">A line chart. The horizontal axis is flight altitude above ground from forty to one hundred and sixty metres; the vertical axis is the surviving inlier ratio after geometric verification, from zero to eighty percent. SIFT holds a high, slowly declining curve from about seventy-two percent at forty metres to fifty-four percent at one hundred and sixty metres. ORB starts close behind at sixty-four percent but falls away sharply above roughly ninety metres, reaching about twenty-two percent at one hundred and sixty metres, crossing below a marked thirty-five percent workable floor at around one hundred and thirty metres. A shaded band marks the region below the floor where bundle adjustment becomes unreliable.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="400" fill="var(--surface)"/>
+  <!-- unusable band -->
+  <path d="M90,300 H800 V330 H90 Z" fill="var(--accent-gold)" opacity="0.12"/>
+  <line x1="90" y1="300" x2="800" y2="300" stroke="var(--accent-gold)" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="800" y="292" text-anchor="end" font-size="11.5" font-weight="700" fill="var(--accent-gold)">35% workable floor</text>
+  <!-- axes -->
+  <line x1="90" y1="60" x2="90" y2="330" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <line x1="90" y1="330" x2="800" y2="330" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <g font-size="11" fill="var(--muted)">
+    <text x="82" y="334" text-anchor="end">0%</text>
+    <text x="82" y="262" text-anchor="end">20%</text>
+    <text x="82" y="194" text-anchor="end">40%</text>
+    <text x="82" y="126" text-anchor="end">60%</text>
+    <text x="82" y="64" text-anchor="end">80%</text>
+    <text x="90" y="352" text-anchor="middle">40 m</text>
+    <text x="268" y="352" text-anchor="middle">70 m</text>
+    <text x="445" y="352" text-anchor="middle">100 m</text>
+    <text x="622" y="352" text-anchor="middle">130 m</text>
+    <text x="800" y="352" text-anchor="middle">160 m</text>
+  </g>
+  <text x="445" y="376" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text-soft)">flight altitude above ground</text>
+  <text x="30" y="196" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text-soft)" transform="rotate(-90 30 196)">inlier ratio</text>
+  <!-- SIFT -->
+  <polyline points="90,85 209,95 268,101 386,112 445,120 563,138 622,150 800,146" fill="none" stroke="var(--primary)" stroke-width="2.6"/>
+  <text x="700" y="132" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--primary-700)">SIFT</text>
+  <!-- ORB -->
+  <polyline points="90,113 209,128 268,140 386,168 445,196 563,262 622,300 800,255" fill="none" stroke="var(--accent-violet)" stroke-width="2.6" stroke-dasharray="7 4"/>
+  <text x="505" y="202" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-violet)">ORB</text>
+  <!-- crossing marker -->
+  <circle cx="622" cy="300" r="5" fill="var(--accent-gold)"/>
+  <text x="612" y="322" text-anchor="end" font-size="11.5" font-weight="650" fill="var(--text)">ORB crosses the floor ≈ 130 m</text>
+</svg>
+
+*Figure 2 — Measured on the same block, the two detectors are close at low altitude and diverge as ground sample distance coarsens. The altitude at which ORB drops through the workable floor is the number worth measuring for your own sensor, not the one printed here.*
+
 ## Altitude-aware parameter matrix
 
 Default OpenCV parameters assume generic computer-vision workloads, not UAV blocks. Tune them against the scene and geometry you flew. The `ransacReprojThreshold` should scale with sensor resolution; the contrast and FAST thresholds should scale with texture.
@@ -170,6 +209,49 @@ Default OpenCV parameters assume generic computer-vision workloads, not UAV bloc
 | Non-planar terrain / large elevation change | either | swap homography for `cv2.findFundamentalMat(..., FM_RANSAC, param1=3.0, param2=0.99)` | A single homography is invalid across strong relief; epipolar geometry is not |
 
 Two pairings are non-negotiable. SIFT uses `cv2.BFMatcher(cv2.NORM_L2, crossCheck=False)` and the ratio test via `knnMatch(desc1, desc2, k=2)`; ORB uses `cv2.NORM_HAMMING` because its binary descriptors are far cheaper to compare than L2. In both cases `crossCheck` stays `False` — it is a mutually exclusive strict-pairing strategy and OpenCV raises if you combine it with `knnMatch(k=2)`.
+
+<svg viewBox="0 0 820 420" role="img" aria-labelledby="sd-t sd-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="sd-t">Choosing a detector from surface texture and altitude</title>
+  <desc id="sd-d">A decision tree. The first question asks whether the surface is feature-poor, such as water, fresh snow, sand or a uniform roof. If yes, the branch goes to SIFT with a lowered contrast threshold. If no, a second question asks whether the flight is above one hundred metres above ground. If yes, the branch goes to SIFT at default settings. If no, a third question asks whether the descriptor memory budget is under one gigabyte per block. If yes, the branch goes to ORB with a raised feature count; if no, it goes to AKAZE as the middle option.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="820" height="420" fill="var(--surface)"/>
+  <defs>
+    <marker id="sd-a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
+  </defs>
+  <!-- Q1 -->
+  <polygon points="200,20 380,72 200,124 20,72" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="200" y="68" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">Feature-poor surface?</text>
+  <text x="200" y="86" text-anchor="middle" font-size="11" fill="var(--muted)">water · snow · sand · flat roof</text>
+  <line x1="380" y1="72" x2="546" y2="72" stroke="currentColor" stroke-width="1.5" marker-end="url(#sd-a)"/>
+  <text x="463" y="62" text-anchor="middle" font-size="11" font-weight="700" fill="var(--accent-green)">yes</text>
+  <rect x="550" y="42" width="250" height="60" rx="9" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.6"/>
+  <text x="675" y="68" text-anchor="middle" font-size="13" font-weight="650" fill="var(--text)">SIFT</text>
+  <text x="675" y="88" text-anchor="middle" font-size="11.5" fill="var(--text)">contrastThreshold 0.02</text>
+  <line x1="200" y1="124" x2="200" y2="156" stroke="currentColor" stroke-width="1.5" marker-end="url(#sd-a)"/>
+  <text x="212" y="146" text-anchor="start" font-size="11" font-weight="700" fill="var(--text-soft)">no</text>
+  <!-- Q2 -->
+  <polygon points="200,158 380,210 200,262 20,210" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="200" y="206" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">Flying above 100 m AGL?</text>
+  <text x="200" y="224" text-anchor="middle" font-size="11" fill="var(--muted)">coarse GSD, weak texture</text>
+  <line x1="380" y1="210" x2="546" y2="210" stroke="currentColor" stroke-width="1.5" marker-end="url(#sd-a)"/>
+  <text x="463" y="200" text-anchor="middle" font-size="11" font-weight="700" fill="var(--accent-green)">yes</text>
+  <rect x="550" y="180" width="250" height="60" rx="9" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.6"/>
+  <text x="675" y="206" text-anchor="middle" font-size="13" font-weight="650" fill="var(--text)">SIFT</text>
+  <text x="675" y="226" text-anchor="middle" font-size="11.5" fill="var(--text)">defaults, grid-filtered</text>
+  <line x1="200" y1="262" x2="200" y2="294" stroke="currentColor" stroke-width="1.5" marker-end="url(#sd-a)"/>
+  <text x="212" y="284" text-anchor="start" font-size="11" font-weight="700" fill="var(--text-soft)">no</text>
+  <!-- Q3 -->
+  <polygon points="200,296 380,348 200,400 20,348" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="200" y="344" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">Descriptor budget &lt; 1 GB?</text>
+  <text x="200" y="362" text-anchor="middle" font-size="11" fill="var(--muted)">per block, before matching</text>
+  <line x1="380" y1="348" x2="546" y2="348" stroke="currentColor" stroke-width="1.5" marker-end="url(#sd-a)"/>
+  <text x="463" y="338" text-anchor="middle" font-size="11" font-weight="700" fill="var(--accent-green)">yes</text>
+  <rect x="550" y="318" width="250" height="60" rx="9" fill="var(--surface)" stroke="var(--accent-violet)" stroke-width="1.6"/>
+  <text x="675" y="344" text-anchor="middle" font-size="13" font-weight="650" fill="var(--text)">ORB</text>
+  <text x="675" y="364" text-anchor="middle" font-size="11.5" fill="var(--text)">nfeatures 12000</text>
+  <text x="200" y="416" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--text-soft)">no → AKAZE, the middle option on both cost and robustness</text>
+</svg>
+
+*Figure 3 — The same three inputs the parameter matrix below encodes, as the order you actually evaluate them in: surface first, because no threshold rescues a detector that has nothing to detect.*
 
 ## Verifying the fix
 

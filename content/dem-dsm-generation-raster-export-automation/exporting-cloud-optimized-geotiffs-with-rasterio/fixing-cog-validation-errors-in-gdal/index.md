@@ -21,6 +21,7 @@ The reason a normal write fails ordering is mechanical: GDAL's classic `GTiff` d
 <svg viewBox="0 0 760 300" role="img" aria-labelledby="cogfix-title cogfix-desc" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:auto;max-width:720px;margin:0 auto;font-family:inherit">
   <title id="cogfix-title">Invalid versus valid COG byte layout</title>
   <desc id="cogfix-desc">Two horizontal byte-layout strips compared. The top strip, labelled invalid, shows a header followed immediately by full-resolution image tiles and then overviews appended at the end, so a client must seek to the end for the pyramid. The bottom strip, labelled valid COG, shows a header, then the overview image file directories and overview tiles, then the full-resolution image tiles, so the first range request reaches the pyramid index. An arrow labelled re-emit via COG driver connects the invalid strip to the valid strip.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="760" height="300" fill="var(--surface)"/>
   <defs>
     <marker id="cogfix-head" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="var(--accent-green)"/></marker>
   </defs>
@@ -43,6 +44,36 @@ The reason a normal write fails ordering is mechanical: GDAL's classic `GTiff` d
   <rect x="362" y="218" width="360" height="52" rx="6" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4"/>
   <text x="542" y="249" text-anchor="middle" font-size="12" fill="currentColor">full-resolution image tiles</text>
 </svg>
+
+<svg viewBox="0 0 860 400" role="img" aria-labelledby="val-t val-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="val-t">The four checks a COG validator runs, in order</title>
+  <desc id="val-d">Four sequential validator checks with the message each emits when it fails. First, the file must be tiled rather than striped, otherwise the validator reports that the image is not tiled. Second, overviews must exist, otherwise it reports the file has no overviews. Third, the image file directories must appear before the image data, otherwise it reports that the header is not at the beginning. Fourth, overviews must themselves be tiled and ordered from smallest to largest. Each check names the creation option that satisfies it.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="400" fill="var(--surface)"/>
+  <defs>
+    <marker id="vl-a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
+  </defs>
+  <rect x="60" y="40" width="500" height="66" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="310" y="68" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">1 · is the image tiled?</text>
+  <text x="310" y="90" text-anchor="middle" font-size="11.5" fill="var(--text)">fails as "The file is greater than 512xH or Wx512, but is not tiled"</text>
+  <text x="600" y="78" text-anchor="start" font-size="11.5" font-weight="650" fill="var(--primary-700)">TILED=YES, BLOCKSIZE=512</text>
+  <line x1="310" y1="106" x2="310" y2="124" stroke="currentColor" stroke-width="1.5" marker-end="url(#vl-a)"/>
+  <rect x="60" y="128" width="500" height="66" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="310" y="156" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">2 · do overviews exist?</text>
+  <text x="310" y="178" text-anchor="middle" font-size="11.5" fill="var(--text)">fails as "The file has no overviews"</text>
+  <text x="600" y="166" text-anchor="start" font-size="11.5" font-weight="650" fill="var(--primary-700)">build_overviews([2,4,8,16])</text>
+  <line x1="310" y1="194" x2="310" y2="212" stroke="currentColor" stroke-width="1.5" marker-end="url(#vl-a)"/>
+  <rect x="60" y="216" width="500" height="66" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="310" y="244" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">3 · are the headers at the front?</text>
+  <text x="310" y="266" text-anchor="middle" font-size="11.5" fill="var(--text)">fails as "The offset of the main IFD should be ..."</text>
+  <text x="600" y="254" text-anchor="start" font-size="11.5" font-weight="650" fill="var(--primary-700)">re-emit through driver="COG"</text>
+  <line x1="310" y1="282" x2="310" y2="300" stroke="currentColor" stroke-width="1.5" marker-end="url(#vl-a)"/>
+  <rect x="60" y="304" width="500" height="66" rx="9" fill="var(--primary-050)" stroke="var(--accent-green)" stroke-width="1.7"/>
+  <text x="310" y="332" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">4 · are overviews tiled and ordered?</text>
+  <text x="310" y="354" text-anchor="middle" font-size="11.5" fill="var(--text)">fails as "Overview of index N is not tiled" or an ordering complaint</text>
+  <text x="600" y="342" text-anchor="start" font-size="11.5" font-weight="650" fill="var(--primary-700)">GDAL_TIFF_OVR_BLOCKSIZE=512</text>
+</svg>
+
+*Figure 1 — The validator's messages map one-to-one onto four structural properties. Reading them as a checklist rather than as errors turns the fix into a lookup.*
 
 ## Minimal reproducible solution
 
@@ -80,6 +111,33 @@ def repair_cog(src_path: str, dst_path: str, *, is_float: bool = False) -> None:
 
 `cog_translate` streams the source in windows, so it never loads the whole raster into RAM, and the `cog_profiles.get("deflate")` base already sets `tiled=True` with a 512 block — the two conditions that fix the *not tiled* and *block size* errors. Passing `overview_resampling` is what fixes the *overviews missing* error, and writing through this driver at all is what fixes the *IFD ordering* error. If you would rather drive this from the command line, `gdal_translate -of COG -co COMPRESS=DEFLATE -co PREDICTOR=2 in.tif out.tif` produces the identical layout.
 
+<svg viewBox="0 0 860 360" role="img" aria-labelledby="reo-t reo-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="reo-t">Why a windowed write then needs a second pass</title>
+  <desc id="reo-d">Two file layouts compared. The first is produced by writing windows to a plain GeoTIFF: the pixel data comes first and the image file directory is appended at the end once the sizes are known, which is valid TIFF and invalid COG. The second is produced by re-emitting that file through the COG driver: the driver knows all the sizes up front, so it writes the directories first and the tiles after, and adds the overviews in ascending order. An arrow between them is labelled as a full rewrite, with a note that it costs one extra read and write of the whole raster and cannot be avoided.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="360" fill="var(--surface)"/>
+  <defs>
+    <marker id="ro-a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
+  </defs>
+  <text x="430" y="44" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-red)">after a windowed write — valid TIFF, invalid COG</text>
+  <rect x="60" y="60" width="600" height="56" rx="6" fill="var(--surface-3)" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <text x="360" y="94" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">tile data, written window by window</text>
+  <rect x="666" y="60" width="134" height="56" rx="6" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.6"/>
+  <text x="733" y="94" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">IFD (at the end)</text>
+  <line x1="430" y1="132" x2="430" y2="180" stroke="currentColor" stroke-width="1.8" marker-end="url(#ro-a)"/>
+  <text x="446" y="162" text-anchor="start" font-size="12" font-weight="650" fill="var(--text-soft)">re-emit through driver="COG" — a full rewrite</text>
+  <text x="430" y="212" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-green)">after re-emission — valid COG</text>
+  <rect x="60" y="228" width="134" height="56" rx="6" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.6"/>
+  <text x="127" y="262" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">IFDs first</text>
+  <rect x="200" y="228" width="130" height="56" rx="6" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <text x="265" y="262" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">overviews</text>
+  <rect x="336" y="228" width="464" height="56" rx="6" fill="var(--surface-3)" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <text x="568" y="262" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">full-resolution tiles</text>
+  <text x="430" y="320" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">The rewrite costs one extra read and write of the raster and cannot be skipped — a directory cannot be moved in place.</text>
+  <text x="430" y="344" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Budget for it: on a large orthomosaic the export stage is effectively two passes, not one.</text>
+</svg>
+
+*Figure 2 — Windowed writing and COG ordering are structurally incompatible: the directory cannot be written first until every tile offset is known. That is why the two-pass export is a design constraint rather than an oversight.*
+
 ## Edge-case matrix
 
 The exact validator message tells you which guarantee failed. Map it to the cause and the fix.
@@ -115,6 +173,8 @@ def assert_valid_cog(path: str) -> None:
 
 Run this in CI as a hard gate. The `overviews(1)` list also confirms the pyramid depth — an empty list means the *overviews missing* error will recur, and fewer than three levels usually means the source was too small or the factors were truncated.
 
+A last check worth adding to CI: validate over HTTP as well as on local disk. The structural rules exist to make range requests work, and a file can satisfy every local check while still being unusable remotely because the server does not honour range requests or strips the relevant headers. Serving the finished COG from a temporary local HTTP server and opening it through a virtual filesystem path exercises the same path a client will, and catches a class of deployment fault that no amount of local validation can see.
+
 ## When to escalate
 
 The re-emit above fixes structural (layout) faults. Escalate to the parent guide when the problem is not layout:
@@ -122,6 +182,8 @@ The re-emit above fixes structural (layout) faults. Escalate to the parent guide
 - **The re-emit succeeds but the file is huge or slow** — that is a compression/overview *tuning* problem, not a validity one. Work through codec, predictor, and pyramid depth in [exporting Cloud-Optimized GeoTIFFs with Rasterio](https://www.dronephotogrammetry.org/dem-dsm-generation-raster-export-automation/exporting-cloud-optimized-geotiffs-with-rasterio/) and the dedicated [setting compression and overviews for orthomosaic COGs](https://www.dronephotogrammetry.org/dem-dsm-generation-raster-export-automation/exporting-cloud-optimized-geotiffs-with-rasterio/setting-compression-and-overviews-for-orthomosaic-cogs/) page.
 - **`cog_translate` itself aborts on memory** on a very large mosaic — the layout is fine but the process is exhausting RAM; see [decoding GDAL "cannot allocate memory" on export](https://www.dronephotogrammetry.org/dem-dsm-generation-raster-export-automation/troubleshooting-dem-and-raster-export-failures/decoding-gdal-cannot-allocate-memory-on-export/).
 - **You are choosing between the CLI validator and a scripted check** for a whole export stage — the trade-offs live in [GDAL vs Rasterio for DEM and orthomosaic export](https://www.dronephotogrammetry.org/dem-dsm-generation-raster-export-automation/gdal-vs-rasterio-for-raster-export/).
+
+Keep the validator itself pinned alongside the rest of the toolchain. The COG specification has been revised since it was first published, and a file that a newer validator accepts can be rejected by an older one running in a client's environment — or, more awkwardly, the reverse. Recording the validator version next to the pass result turns a disputed file into a two-minute comparison rather than an argument about whose tooling is correct.
 
 ## Related
 

@@ -1,9 +1,16 @@
 /* =========================================================================
    Python for Drone Photogrammetry & Orthomosaic Pipelines
-   Light, elegant, professional theme — geospatial teal with accent colors.
+   Geospatial teal design system, shipped in a light and a dark theme.
+
+   Every colour the page paints — chrome, cards, code, tables and the
+   interiors of the inline SVG diagrams in the articles — resolves through
+   the custom properties below, so flipping the [data-theme] attribute on
+   <html> repaints the whole surface rather than just the body text.
    ========================================================================= */
 
 :root {
+  color-scheme: light;
+
   /* Palette */
   --bg: #f5f9fb;
   --surface: #ffffff;
@@ -23,14 +30,34 @@
 
   --accent-violet: #7c3aed;
   --accent-green: #15803d;
-  --accent-gold: #d97706;
+  --accent-gold: #a85c05;
+  --accent-red: #c62f28;
   --accent: var(--primary);
+  /* Text painted on top of a saturated accent fill. */
+  --on-accent: #ffffff;
+
+  /* Chrome surfaces that need alpha rather than a flat token */
+  --header-bg: rgba(255, 255, 255, 0.82);
+  --nav-panel-bg: rgba(255, 255, 255, 0.97);
+  --glow-teal: rgba(14, 116, 144, 0.07);
+  --glow-violet: rgba(124, 58, 237, 0.05);
+  --logo-shadow: rgba(11, 90, 114, 0.28);
 
   /* Code */
   --code-bg: #f1f7f9;
   --code-border: #d9e7ec;
+  --code-text: #1f3d49;
   --inline-bg: #e7f1f5;
   --inline-text: #0a5a72;
+
+  /* Syntax tokens */
+  --tok-comment: #506873;
+  --tok-punct: #4a6573;
+  --tok-tag: #b5305f;
+  --tok-number: #b25700;
+  --tok-string: #0a7d6b;
+  --tok-keyword: #2563eb;
+  --tok-function: #7c3aed;
 
   /* Layout */
   --header-h: 66px;
@@ -48,6 +75,138 @@
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* -------------------------------------------------------------- Dark theme
+   The same token names, re-pointed. Neutral surfaces go dark, neutral label
+   text goes light, and the brand hues are lifted so they stay legible as text
+   and as SVG label fill on a dark canvas while the data marks stay saturated.
+
+   The block appears twice on purpose: once for an explicit user choice
+   (`[data-theme="dark"]`, written by the head script and the header toggle)
+   and once behind `prefers-color-scheme` for the no-JS case, guarded so an
+   explicit light choice always wins over the OS preference. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #0c181e;
+  --surface: #132630;
+  --surface-2: #18313d;
+  --surface-3: #1e3d4a;
+  --text: #e8f2f6;
+  --text-soft: #c4d8e0;
+  --muted: #9db5c0;
+  --border: #234351;
+  --border-strong: #3a6577;
+
+  --primary: #35bcd8;
+  --primary-600: #63d2e8;
+  --primary-700: #9ae4f3;
+  --primary-050: #11313d;
+  --primary-100: #1c4c5e;
+
+  --accent-violet: #bda4fb;
+  --accent-green: #57d98a;
+  --accent-gold: #f0ad3c;
+  --accent-red: #ff8f86;
+  --accent: var(--primary);
+  --on-accent: #06202a;
+
+  --header-bg: rgba(12, 24, 30, 0.86);
+  --nav-panel-bg: rgba(12, 24, 30, 0.97);
+  --glow-teal: rgba(53, 188, 216, 0.10);
+  --glow-violet: rgba(189, 164, 251, 0.07);
+  --logo-shadow: rgba(0, 0, 0, 0.55);
+
+  --code-bg: #0f2129;
+  --code-border: #21414f;
+  --code-text: #d8e8ee;
+  --inline-bg: #16303b;
+  --inline-text: #9ae4f3;
+
+  --tok-comment: #93aeba;
+  --tok-punct: #b3c8d2;
+  --tok-tag: #ff9ab8;
+  --tok-number: #f3b25f;
+  --tok-string: #63d9be;
+  --tok-keyword: #86c8ff;
+  --tok-function: #c9b6fd;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 18px 50px rgba(0, 0, 0, 0.6);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+
+    --bg: #0c181e;
+    --surface: #132630;
+    --surface-2: #18313d;
+    --surface-3: #1e3d4a;
+    --text: #e8f2f6;
+    --text-soft: #c4d8e0;
+    --muted: #9db5c0;
+    --border: #234351;
+    --border-strong: #3a6577;
+
+    --primary: #35bcd8;
+    --primary-600: #63d2e8;
+    --primary-700: #9ae4f3;
+    --primary-050: #11313d;
+    --primary-100: #1c4c5e;
+
+    --accent-violet: #bda4fb;
+    --accent-green: #57d98a;
+    --accent-gold: #f0ad3c;
+    --accent-red: #ff8f86;
+    --accent: var(--primary);
+    --on-accent: #06202a;
+
+    --header-bg: rgba(12, 24, 30, 0.86);
+    --nav-panel-bg: rgba(12, 24, 30, 0.97);
+    --glow-teal: rgba(53, 188, 216, 0.10);
+    --glow-violet: rgba(189, 164, 251, 0.07);
+    --logo-shadow: rgba(0, 0, 0, 0.55);
+
+    --code-bg: #0f2129;
+    --code-border: #21414f;
+    --code-text: #d8e8ee;
+    --inline-bg: #16303b;
+    --inline-text: #9ae4f3;
+
+    --tok-comment: #93aeba;
+    --tok-punct: #b3c8d2;
+    --tok-tag: #ff9ab8;
+    --tok-number: #f3b25f;
+    --tok-string: #63d9be;
+    --tok-keyword: #86c8ff;
+    --tok-function: #c9b6fd;
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.35);
+    --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.35);
+    --shadow-lg: 0 18px 50px rgba(0, 0, 0, 0.6);
+  }
+}
+
+/* Per-section accent. Templates emit BOTH hues inline (--accent-l/--accent-d)
+   and the active one is picked here — an inline `--accent` could not be
+   overridden by a theme rule, since inline styles always win. */
+.nav-link,
+.cta-button,
+.section-card,
+.related-card,
+.sidebar-heading,
+.article { --accent: var(--accent-l, var(--primary)); }
+
+:root[data-theme="dark"] :is(.nav-link, .cta-button, .section-card, .related-card, .sidebar-heading, .article) {
+  --accent: var(--accent-d, var(--primary));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) :is(.nav-link, .cta-button, .section-card, .related-card, .sidebar-heading, .article) {
+    --accent: var(--accent-d, var(--primary));
+  }
+}
+
 *,
 *::before,
 *::after { box-sizing: border-box; }
@@ -62,8 +221,8 @@ body {
   color: var(--text);
   background: var(--bg);
   background-image:
-    radial-gradient(1200px 600px at 100% -10%, rgba(14, 116, 144, 0.07), transparent 60%),
-    radial-gradient(900px 500px at -10% 0%, rgba(124, 58, 237, 0.05), transparent 55%);
+    radial-gradient(1200px 600px at 100% -10%, var(--glow-teal), transparent 60%),
+    radial-gradient(900px 500px at -10% 0%, var(--glow-violet), transparent 55%);
   background-attachment: fixed;
   min-height: 100vh;
   display: flex;
@@ -82,7 +241,7 @@ a { color: var(--primary-600); text-decoration: none; }
   top: -3rem;
   z-index: 200;
   background: var(--primary);
-  color: #fff;
+  color: var(--on-accent);
   padding: 0.55rem 0.9rem;
   border-radius: var(--radius-sm);
   transition: top 0.2s var(--ease);
@@ -94,7 +253,7 @@ a { color: var(--primary-600); text-decoration: none; }
   position: sticky;
   top: 0;
   z-index: 100;
-  background: rgba(255, 255, 255, 0.82);
+  background: var(--header-bg);
   backdrop-filter: saturate(180%) blur(12px);
   -webkit-backdrop-filter: saturate(180%) blur(12px);
   border-bottom: 1px solid var(--border);
@@ -120,6 +279,36 @@ a { color: var(--primary-600); text-decoration: none; }
 .brand-text { display: flex; flex-direction: column; line-height: 1.15; }
 .brand-name { font-weight: 750; letter-spacing: -0.01em; font-size: 1.04rem; }
 .brand-sub { font-size: 0.74rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; }
+
+/* ------------------------------------------------------ Theme toggle */
+.theme-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  margin-left: 0.15rem;
+  color: var(--text-soft);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.2s var(--ease), background 0.2s var(--ease), border-color 0.2s var(--ease);
+}
+.theme-toggle:hover { color: var(--primary-600); border-color: var(--border-strong); background: var(--surface-2); }
+.theme-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.theme-toggle svg { width: 20px; height: 20px; display: block; }
+/* One button, two glyphs: show the scheme the click would switch TO. */
+.theme-toggle .icon-moon { display: block; }
+.theme-toggle .icon-sun { display: none; }
+:root[data-theme="dark"] .theme-toggle .icon-moon { display: none; }
+:root[data-theme="dark"] .theme-toggle .icon-sun { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .theme-toggle .icon-moon { display: none; }
+  :root:not([data-theme="light"]) .theme-toggle .icon-sun { display: block; }
+}
 
 .primary-nav ul {
   list-style: none;
@@ -197,7 +386,7 @@ a { color: var(--primary-600); text-decoration: none; }
 .hero-logo img {
   width: clamp(120px, 18vw, 168px);
   height: auto;
-  filter: drop-shadow(0 14px 30px rgba(11, 90, 114, 0.28));
+  filter: drop-shadow(0 14px 30px var(--logo-shadow));
   transition: transform 0.5s var(--ease);
 }
 .hero-logo img:hover { transform: translateY(-6px) scale(1.03); }
@@ -248,7 +437,7 @@ a { color: var(--primary-600); text-decoration: none; }
   height: 26px;
   padding: 4px;
   border-radius: 8px;
-  color: #fff;
+  color: var(--on-accent);
   background: var(--accent);
   box-shadow: 0 4px 10px color-mix(in srgb, var(--accent) 40%, transparent);
 }
@@ -310,8 +499,8 @@ a { color: var(--primary-600); text-decoration: none; }
   height: 46px;
   padding: 10px;
   border-radius: 12px;
-  color: #fff;
-  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 70%, #000));
+  color: var(--on-accent);
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 78%, var(--on-accent)));
   box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 .section-card-icon svg { width: 100%; height: 100%; }
@@ -624,7 +813,7 @@ a { color: var(--primary-600); text-decoration: none; }
   line-height: 1.65;
   tab-size: 4;
   background: transparent;
-  color: #1f3d49;
+  color: var(--code-text);
 }
 .code-block code { font-family: inherit; background: none; padding: 0; }
 
@@ -650,19 +839,19 @@ a { color: var(--primary-600); text-decoration: none; }
 .code-block:hover .copy-btn,
 .copy-btn:focus-visible { opacity: 1; transform: translateY(0); }
 .copy-btn:hover { background: var(--primary-050); }
-.copy-btn.is-copied { color: #fff; background: var(--accent-green); border-color: var(--accent-green); }
+.copy-btn.is-copied { color: var(--on-accent); background: var(--accent-green); border-color: var(--accent-green); }
 
-/* Prism light syntax tokens (tuned to the palette) */
-.token.comment, .token.prolog, .token.doctype, .token.cdata { color: #506873; font-style: italic; }
-.token.punctuation { color: #4a6573; }
+/* Prism syntax tokens — themed through the token custom properties. */
+.token.comment, .token.prolog, .token.doctype, .token.cdata { color: var(--tok-comment); font-style: italic; }
+.token.punctuation { color: var(--tok-punct); }
 .token.namespace { opacity: 0.7; }
-.token.property, .token.tag, .token.constant, .token.symbol, .token.deleted { color: #b5305f; }
-.token.boolean, .token.number { color: #b25700; }
-.token.selector, .token.attr-name, .token.string, .token.char, .token.builtin, .token.inserted { color: #0a7d6b; }
-.token.operator, .token.entity, .token.url { color: #4a6573; }
-.token.atrule, .token.attr-value, .token.keyword { color: #2563eb; }
-.token.function, .token.class-name { color: #7c3aed; }
-.token.regex, .token.important, .token.variable { color: #b25700; }
+.token.property, .token.tag, .token.constant, .token.symbol, .token.deleted { color: var(--tok-tag); }
+.token.boolean, .token.number { color: var(--tok-number); }
+.token.selector, .token.attr-name, .token.string, .token.char, .token.builtin, .token.inserted { color: var(--tok-string); }
+.token.operator, .token.entity, .token.url { color: var(--tok-punct); }
+.token.atrule, .token.attr-value, .token.keyword { color: var(--tok-keyword); }
+.token.function, .token.class-name { color: var(--tok-function); }
+.token.regex, .token.important, .token.variable { color: var(--tok-number); }
 .token.important, .token.bold { font-weight: 700; }
 .token.italic { font-style: italic; }
 
@@ -734,7 +923,7 @@ a { color: var(--primary-600); text-decoration: none; }
   transform: scale(0);
   transform-origin: center;
   transition: transform 0.15s var(--ease);
-  box-shadow: inset 1em 1em #fff;
+  box-shadow: inset 1em 1em var(--on-accent);
   clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
 }
 .article-body li.task-list-item input[type="checkbox"]:checked {
@@ -789,22 +978,8 @@ a { color: var(--primary-600); text-decoration: none; }
 .faq-body > :first-child { margin-top: 0; }
 .faq-body > :last-child { margin-bottom: 0; }
 
-/* --------------------------------------------------------------- Mermaid */
-.mermaid {
-  margin: 1.75rem 0 0.5rem;
-  padding: 1.25rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  text-align: center;
-  overflow-x: auto;
-  box-shadow: var(--shadow-sm);
-}
-.mermaid svg { max-width: 100%; height: auto; }
-.mermaid:not([data-processed]) { color: transparent; min-height: 2rem; }
-
-/* Figure caption: the italic line placed directly after a diagram */
-.article-body .mermaid + p {
+/* Figure caption: the small centred line placed directly after a diagram */
+.article-body p.fig-caption {
   max-width: 72ch;
   margin: 0 auto 1.75rem;
   text-align: center;
@@ -812,7 +987,7 @@ a { color: var(--primary-600); text-decoration: none; }
   line-height: 1.5;
   color: var(--muted);
 }
-.article-body .mermaid + p em { font-style: italic; }
+.article-body p.fig-caption em { font-style: italic; }
 
 /* --------------------------------------------------------------- KaTeX */
 .katex-display { overflow-x: auto; overflow-y: hidden; padding: 0.4rem 0; }
@@ -920,7 +1095,7 @@ a { color: var(--primary-600); text-decoration: none; }
   .primary-nav {
     position: fixed;
     inset: var(--header-h) 0 auto 0;
-    background: rgba(255, 255, 255, 0.97);
+    background: var(--nav-panel-bg);
     backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--border);
     box-shadow: var(--shadow-md);
@@ -963,3 +1138,33 @@ a { color: var(--primary-600); text-decoration: none; }
   max-width: 100% !important;
   height: auto;
 }
+
+/* Diagram text inherits the article's font stack, and — because every fill in
+   an authored diagram resolves through the palette tokens above — the whole
+   interior repaints with the theme. */
+.article-body svg[role="img"] text { font-family: var(--font-sans); }
+
+/* ------------------------------------------------- Homepage guide catalogue */
+.catalogue-section { margin: 0 0 2.25rem; }
+.catalogue-heading {
+  margin: 0 0 1rem;
+  font-size: 1.05rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.catalogue-heading a { color: inherit; }
+.catalogue-heading a:hover { text-decoration: underline; }
+.catalogue-topic { margin: 0 0 1.1rem; padding-left: 0.9rem; border-left: 2px solid var(--border); }
+.catalogue-topic-title { margin: 0 0 0.35rem; font-weight: 650; }
+.catalogue-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.2rem 1.5rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+}
+.catalogue-list a { color: var(--text-soft); font-size: 0.94rem; }
+.catalogue-list a:hover { color: var(--primary-600); text-decoration: underline; }
+.hero-scope { color: var(--text-soft); }

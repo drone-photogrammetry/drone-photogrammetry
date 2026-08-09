@@ -37,6 +37,7 @@ Producing a COG with rasterio is a six-stage flow. You open the source raster (a
 <svg viewBox="0 0 960 300" role="img" aria-labelledby="cog-flow-title cog-flow-desc" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:auto;max-width:900px;margin:0 auto;font-family:inherit">
   <title id="cog-flow-title">Six-stage rasterio Cloud-Optimized GeoTIFF export pipeline</title>
   <desc id="cog-flow-desc">A snaking left-to-right then right-to-left data-flow diagram. Stage one opens the source raster, an orthomosaic or DEM. Stage two sets a creation profile that forces tiled internal blocks at a fixed block size of 512. Stage three builds decimated overviews at factors 2, 4, 8, 16 using an appropriate resampling method. Stage four applies a compression codec, DEFLATE, ZSTD, or LZW, together with a matching predictor, 2 for integers and 3 for floats. Stage five writes the file through the GDAL COG driver so the image file directories and overview tiles are ordered before the full-resolution pixel data. Stage six validates the on-disk structure, asserting the profile is tiled, that overviews are present, and that the layout passes the cloud-optimized check.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="960" height="300" fill="var(--surface)"/>
   <defs>
     <marker id="cog-head" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
     <marker id="cog-head-g" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="var(--accent-green)"/></marker>
@@ -121,6 +122,43 @@ def make_tiled_profile(profile: dict, blocksize: int = 512) -> dict:
 
 `BIGTIFF="IF_SAFER"` is the safety valve for large surveys: a classic TIFF caps at 4 GB of addressable offsets, and a full-resolution city orthomosaic plus its overviews routinely exceeds that. `IF_SAFER` lets GDAL promote the container to BigTIFF automatically when the projected size gets close, avoiding a mid-write `TIFFAppendToStrip: Maximum TIFF file size exceeded` abort.
 
+<svg viewBox="0 0 860 400" role="img" aria-labelledby="cogl-t cogl-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="cogl-t">Byte layout of a Cloud-Optimized GeoTIFF and the range requests it enables</title>
+  <desc id="cogl-d">A horizontal byte layout of a COG file. At the front sit the image file directories, the headers describing every resolution level, followed by the smallest overview, then progressively larger overviews, then the full-resolution tiles at the end. A client fetching a low-zoom view issues two range requests: one for the header block and one for a handful of bytes in the smallest overview, ignoring the rest of the file. The same file read as a plain GeoTIFF, with headers at the end, would require downloading everything before the first pixel could be shown.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="400" fill="var(--surface)"/>
+  <defs>
+    <marker id="cg-a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="var(--accent-green)"/></marker>
+  </defs>
+  <text x="430" y="42" text-anchor="middle" font-size="13" font-weight="700" fill="var(--primary-700)">COG byte layout — front to back</text>
+  <rect x="50" y="60" width="110" height="70" rx="6" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.7"/>
+  <text x="105" y="90" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">IFDs</text>
+  <text x="105" y="112" text-anchor="middle" font-size="11" fill="var(--text)">all levels</text>
+  <rect x="166" y="60" width="80" height="70" rx="6" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <text x="206" y="90" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">ovr /16</text>
+  <text x="206" y="112" text-anchor="middle" font-size="11" fill="var(--muted)">tiny</text>
+  <rect x="252" y="60" width="110" height="70" rx="6" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <text x="307" y="90" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">ovr /8</text>
+  <rect x="368" y="60" width="150" height="70" rx="6" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <text x="443" y="90" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">ovr /4 and /2</text>
+  <rect x="524" y="60" width="286" height="70" rx="6" fill="var(--surface-3)" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <text x="667" y="90" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">full-resolution tiles</text>
+  <text x="667" y="112" text-anchor="middle" font-size="11" fill="var(--muted)">the overwhelming majority of the bytes</text>
+  <g stroke="var(--accent-green)" stroke-width="2" fill="none" marker-end="url(#cg-a)">
+    <path d="M105,180 V140"/>
+    <path d="M206,180 V140"/>
+  </g>
+  <rect x="50" y="184" width="200" height="66" rx="9" fill="var(--surface)" stroke="var(--accent-green)" stroke-width="1.7"/>
+  <text x="150" y="212" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-green)">2 range requests</text>
+  <text x="150" y="234" text-anchor="middle" font-size="11.5" fill="var(--text)">≈ 40 KB for a whole overview</text>
+  <rect x="330" y="290" width="480" height="76" rx="9" fill="var(--surface)" stroke="var(--accent-red)" stroke-width="1.6"/>
+  <text x="570" y="318" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-red)">the same data as a plain GeoTIFF</text>
+  <text x="570" y="342" text-anchor="middle" font-size="11.5" fill="var(--text)">headers at the end, no overviews — the client downloads the whole file first</text>
+  <text x="190" y="300" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Nothing about the pixels differs.</text>
+  <text x="190" y="322" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">The ordering is the entire feature.</text>
+</svg>
+
+*Figure 2 — A COG is an ordering convention, not a compression format. Every rule the validator enforces exists to keep the first two range requests sufficient for a preview.*
+
 ## Step 3: Build decimated overviews
 
 The second COG requirement is *overviews* — a pyramid of progressively downsampled copies of the raster embedded in the same file. Without them, a client zoomed out to a whole-survey view would have to read every full-resolution pixel and downsample on the fly. You build overviews at decimation factors (each level halves resolution) and pick a resampling method appropriate to the data: `average` for continuous surfaces like a DEM or a photographic orthomosaic, `nearest` for categorical or palettized rasters where inventing intermediate values would be wrong.
@@ -154,6 +192,43 @@ def compression_options(dtype: str, lossy_rgb: bool = False) -> dict:
 ```
 
 Predictor `3` on floating-point elevation is not optional cosmetics — it commonly halves DEM size because neighbouring terrain heights differ by centimetres, and differencing turns those into long runs of near-zero bytes that DEFLATE and ZSTD crush. The full decision table across RGB, float, and palettized inputs lives in [setting compression and overviews for orthomosaic COGs](https://www.dronephotogrammetry.org/dem-dsm-generation-raster-export-automation/exporting-cloud-optimized-geotiffs-with-rasterio/setting-compression-and-overviews-for-orthomosaic-cogs/).
+
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="rsm-t rsm-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="rsm-t">Choosing overview resampling by what the raster means</title>
+  <desc id="rsm-d">Three raster types with the correct overview resampling for each. A continuous elevation surface uses average resampling, because averaging neighbouring heights is meaningful and preserves the surface. A categorical raster such as a classification uses nearest-neighbour, because averaging class codes invents classes that do not exist. A visual orthophoto uses average or a Gaussian variant for smooth zoomed-out appearance. Each is annotated with the artefact produced by the wrong choice: a smeared elevation surface, invented class codes, or a visibly aliased ortho.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <rect x="40" y="54" width="240" height="240" rx="10" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="160" y="86" text-anchor="middle" font-size="13" font-weight="700" fill="var(--primary-700)">DEM / DSM</text>
+  <text x="160" y="110" text-anchor="middle" font-size="11.5" fill="var(--text)">continuous float surface</text>
+  <text x="160" y="146" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-green)">AVERAGE</text>
+  <text x="160" y="176" text-anchor="middle" font-size="11.5" fill="var(--text)">the mean of four heights</text>
+  <text x="160" y="196" text-anchor="middle" font-size="11.5" fill="var(--text)">is itself a height</text>
+  <text x="160" y="232" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-red)">wrong choice: NEAREST</text>
+  <text x="160" y="254" text-anchor="middle" font-size="11.5" fill="var(--text)">leaves a stair-stepped surface</text>
+  <text x="160" y="276" text-anchor="middle" font-size="11.5" fill="var(--text)">at every zoomed-out level</text>
+  <rect x="310" y="54" width="240" height="240" rx="10" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="430" y="86" text-anchor="middle" font-size="13" font-weight="700" fill="var(--primary-700)">classification</text>
+  <text x="430" y="110" text-anchor="middle" font-size="11.5" fill="var(--text)">integer class codes</text>
+  <text x="430" y="146" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-green)">NEAREST</text>
+  <text x="430" y="176" text-anchor="middle" font-size="11.5" fill="var(--text)">a class code is a label,</text>
+  <text x="430" y="196" text-anchor="middle" font-size="11.5" fill="var(--text)">not a quantity</text>
+  <text x="430" y="232" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-red)">wrong choice: AVERAGE</text>
+  <text x="430" y="254" text-anchor="middle" font-size="11.5" fill="var(--text)">invents class 3 between</text>
+  <text x="430" y="276" text-anchor="middle" font-size="11.5" fill="var(--text)">classes 2 and 4</text>
+  <rect x="580" y="54" width="240" height="240" rx="10" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="700" y="86" text-anchor="middle" font-size="13" font-weight="700" fill="var(--primary-700)">orthophoto</text>
+  <text x="700" y="110" text-anchor="middle" font-size="11.5" fill="var(--text)">8-bit visual RGB</text>
+  <text x="700" y="146" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-green)">AVERAGE or GAUSS</text>
+  <text x="700" y="176" text-anchor="middle" font-size="11.5" fill="var(--text)">appearance is the</text>
+  <text x="700" y="196" text-anchor="middle" font-size="11.5" fill="var(--text)">only criterion</text>
+  <text x="700" y="232" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-red)">wrong choice: NEAREST</text>
+  <text x="700" y="254" text-anchor="middle" font-size="11.5" fill="var(--text)">aliased edges and shimmer</text>
+  <text x="700" y="276" text-anchor="middle" font-size="11.5" fill="var(--text)">when panning a web map</text>
+  <text x="430" y="336" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">The question is never "which looks best" — it is whether the average of two pixel values is a meaningful value.</text>
+  <text x="430" y="360" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">A NoData-aware average matters too: averaging a void into a valid neighbourhood spreads the void outward at every level.</text>
+</svg>
+
+*Figure 3 — Resampling choice follows from what the pixels mean. The failure it prevents on a classification raster is not cosmetic: it manufactures categories that were never in the data.*
 
 ## Step 5: Write through the COG driver
 

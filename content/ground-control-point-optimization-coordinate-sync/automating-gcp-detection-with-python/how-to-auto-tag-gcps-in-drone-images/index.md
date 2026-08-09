@@ -27,6 +27,7 @@ The fix for all three is a deterministic detector: match a known marker pattern,
 <svg viewBox="0 0 920 312" role="img" aria-labelledby="autotag-title autotag-desc" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:auto;max-width:820px;margin:0 auto;font-family:inherit">
   <title id="autotag-title">Auto-tagging data flow from frame folder to GCP manifest</title>
   <desc id="autotag-desc">A six-stage left-to-right then right-to-left snake diagram. Stage one is a folder of georeferenced GeoTIFF frames. It flows into stage two, a windowed tile read with rasterio in 2048-pixel tiles, marked bounded RAM because only one tile is resident at a time. That flows into stage three, marker detection with OpenCV using AprilTag or ArUco dictionaries. The flow turns downward into stage four, subpixel refinement with cv2.cornerSubPix, marked plus or minus 0.25 pixels. That flows left into stage five, the pixel-to-world transform with a datum-aware pyproj Transformer. That flows left into stage six, the GCP manifest CSV holding marker id, pixel coordinates and world coordinates.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="920" height="312" fill="var(--surface)"/>
   <defs>
     <marker id="autotag-arw" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
   </defs>
@@ -63,6 +64,34 @@ The fix for all three is a deterministic detector: match a known marker pattern,
   <line x1="630" y1="244" x2="595" y2="244" stroke="currentColor" stroke-width="1.6" marker-end="url(#autotag-arw)"/>
   <line x1="325" y1="244" x2="290" y2="244" stroke="currentColor" stroke-width="1.6" marker-end="url(#autotag-arw)"/>
 </svg>
+
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="prj-t prj-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="prj-t">Predicting where a control point should appear before searching for it</title>
+  <desc id="prj-d">A projection chain used to narrow the search. The surveyed ground coordinate is transformed into the camera frame using the approximate exterior orientation from the flight log and the intrinsic matrix, giving a predicted pixel position. A search window of fixed radius is opened around that prediction, and template matching runs only inside it. Beside the chain, the cost comparison is given: searching a full twenty-megapixel frame versus searching a two-hundred-pixel window is four orders of magnitude less work, and it also removes almost every opportunity for a false match elsewhere in the frame.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <defs>
+    <marker id="pr-a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
+  </defs>
+  <rect x="50" y="54" width="190" height="70" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="145" y="82" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">surveyed ground XYZ</text>
+  <text x="145" y="104" text-anchor="middle" font-size="11.5" fill="var(--text)">in the project CRS</text>
+  <line x1="244" y1="89" x2="290" y2="89" stroke="currentColor" stroke-width="1.6" marker-end="url(#pr-a)"/>
+  <rect x="294" y="54" width="190" height="70" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="389" y="82" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">exterior orientation</text>
+  <text x="389" y="104" text-anchor="middle" font-size="11.5" fill="var(--text)">approximate, from the log</text>
+  <line x1="488" y1="89" x2="534" y2="89" stroke="currentColor" stroke-width="1.6" marker-end="url(#pr-a)"/>
+  <rect x="538" y="54" width="190" height="70" rx="9" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.6"/>
+  <text x="633" y="82" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">predicted pixel (u, v)</text>
+  <text x="633" y="104" text-anchor="middle" font-size="11.5" fill="var(--text)">good to tens of pixels</text>
+  <path d="M180,170 H700 V320 H180 Z" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="440" y="152" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">full frame — 5472 × 3648</text>
+  <rect x="400" y="216" width="90" height="70" rx="4" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.8"/>
+  <circle cx="445" cy="251" r="4" fill="var(--accent-green)"/>
+  <text x="445" y="306" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--primary-700)">200 px search window</text>
+  <text x="430" y="352" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">Four orders of magnitude less correlation work — and almost no chance of matching clutter elsewhere in the frame.</text>
+</svg>
+
+*Figure 2 — Auto-tagging is a search problem only if you decline the information you already have. The flight log narrows a twenty-megapixel frame to a window a few hundred pixels wide.*
 
 ## Minimal reproducible solution
 
@@ -147,6 +176,37 @@ Real flight folders are never clean. The table below lists the input variants th
 | Frame with no markers | Empty rows, easy to mistake for a crash | `if ids is None: continue` skips cleanly; the manifest simply gains no rows for that frame |
 | Motion blur / vibration | Valid targets rejected as too small | Lower `minMarkerPerimeterRate` to ~0.015 and raise `adaptiveThreshWinSizeMin` to 7 |
 | Low-altitude false positives | Spurious markers near GSD limit | Raise `maxMarkerPerimeterRate` filtering and tighten `minMarkerPerimeterRate` toward 0.08 |
+
+<svg viewBox="0 0 860 360" role="img" aria-labelledby="obs-t obs-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="obs-t">One control point, many observations, and the outlier among them</title>
+  <desc id="obs-d">A single ground control point observed in seven photographs. Six observations agree to within a pixel when reprojected against the current solution; the seventh is displaced by tens of pixels, having matched a similar-looking feature nearby. A per-observation residual plot shows six points clustered near zero and one far out. The correct handling is to drop the single observation, not the control point: removing the whole point discards six good measurements and weakens the block, while keeping it drags the solution.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="360" fill="var(--surface)"/>
+  <text x="215" y="46" text-anchor="middle" font-size="13" font-weight="700" fill="var(--primary-700)">seven images see the same target</text>
+  <g fill="none" stroke="var(--border-strong)" stroke-width="1.4">
+    <path d="M60,70 H150 V134 H60 Z"/><path d="M170,70 H260 V134 H170 Z"/><path d="M280,70 H370 V134 H280 Z"/>
+    <path d="M60,152 H150 V216 H60 Z"/><path d="M170,152 H260 V216 H170 Z"/><path d="M280,152 H370 V216 H280 Z"/>
+    <path d="M170,234 H260 V298 H170 Z"/>
+  </g>
+  <g fill="var(--accent-green)">
+    <circle cx="105" cy="102" r="4"/><circle cx="215" cy="102" r="4"/><circle cx="325" cy="102" r="4"/>
+    <circle cx="105" cy="184" r="4"/><circle cx="215" cy="184" r="4"/><circle cx="325" cy="184" r="4"/>
+  </g>
+  <circle cx="240" cy="278" r="4" fill="var(--accent-red)"/>
+  <text x="215" y="322" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--accent-red)">one observation matched a lookalike nearby</text>
+  <text x="640" y="46" text-anchor="middle" font-size="13" font-weight="700" fill="var(--primary-700)">per-observation residual</text>
+  <line x1="480" y1="80" x2="480" y2="250" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <line x1="480" y1="250" x2="810" y2="250" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <g fill="var(--accent-green)">
+    <circle cx="520" cy="238" r="5"/><circle cx="560" cy="242" r="5"/><circle cx="600" cy="236" r="5"/>
+    <circle cx="640" cy="244" r="5"/><circle cx="680" cy="238" r="5"/><circle cx="720" cy="240" r="5"/>
+  </g>
+  <circle cx="770" cy="110" r="6" fill="var(--accent-red)"/>
+  <text x="770" y="94" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--accent-red)">42 px</text>
+  <text x="640" y="278" text-anchor="middle" font-size="11.5" fill="var(--text)">six within a pixel, one far out</text>
+  <text x="430" y="342" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">Drop the observation, not the point — removing the point discards six good measurements and weakens the block.</text>
+</svg>
+
+*Figure 3 — Auto-tagging produces observations, and outliers live at the observation level. Reports that reject whole control points on a single bad tag steadily strip a survey of the control it actually measured.*
 
 ## Verify the fix worked
 

@@ -18,6 +18,34 @@ RANSAC estimates a geometric model — a fundamental matrix `F` for a general sc
 
 The first is a **Lowe ratio that is too strict**. The ratio test discards a match whose nearest and second-nearest descriptor distances are close. On aerial scenes with self-similar texture, *most* correct matches are ambiguous by that measure, so a tight ratio like 0.6 throws away the very correspondences RANSAC needs, leaving too few to seed a model. The second is **repetitive texture** itself — crop rows, solar arrays, roof tiles, lane markings — which produces matches that are individually confident but collectively inconsistent, so RANSAC cannot find one model they all fit. The third is a **wrong RANSAC reprojection threshold**: set it too tight and real matches carrying normal lens-distortion and rolling-shutter residuals get scored as outliers; set it too loose and RANSAC locks onto a garbage model. The fourth is **planar-scene degeneracy** — when the overlapping ground is nearly flat, the fundamental matrix is under-constrained (a homography would describe the scene equally well), so `F` is numerically unstable and RANSAC returns a degenerate or `None` result even with plenty of good matches. Placing this failure in the wider alignment picture is the job of [troubleshooting alignment and matching failures](https://www.dronephotogrammetry.org/automated-image-alignment-feature-matching-workflows/troubleshooting-alignment-and-matching-failures/); this page is the focused repair.
 
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="ep-t ep-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="ep-t">What RANSAC is actually testing when it rejects a match</title>
+  <desc id="ep-d">Two camera frames side by side viewing the same scene. A point in the left frame defines an epipolar line in the right frame. Three candidate matches are drawn against that line: one lying on it, accepted as an inlier; one lying just off it within the threshold band, also accepted; and one lying far from it, rejected as an outlier. The threshold band is drawn as a shaded strip either side of the epipolar line, and a label notes that the band width is the reprojection threshold in pixels, so tightening it converts marginal inliers into outliers without any change to the matching itself.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <text x="200" y="42" text-anchor="middle" font-size="13" font-weight="700" fill="var(--primary-700)">frame A</text>
+  <path d="M60,60 H340 V270 H60 Z" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <circle cx="220" cy="150" r="6" fill="var(--primary)"/>
+  <text x="220" y="130" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--text)">query keypoint</text>
+  <text x="640" y="42" text-anchor="middle" font-size="13" font-weight="700" fill="var(--primary-700)">frame B</text>
+  <path d="M500,60 H780 V270 H500 Z" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <path d="M500,196 L780,124 L780,152 L500,224 Z" fill="var(--accent-green)" opacity="0.18"/>
+  <line x1="500" y1="210" x2="780" y2="138" stroke="var(--accent-green)" stroke-width="2"/>
+  <text x="640" y="256" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-green)">epipolar line for that keypoint</text>
+  <circle cx="580" cy="190" r="5.5" fill="var(--accent-green)"/>
+  <text x="580" y="176" text-anchor="middle" font-size="11" font-weight="650" fill="var(--text)">inlier</text>
+  <circle cx="690" cy="152" r="5.5" fill="var(--accent-green)"/>
+  <text x="690" y="138" text-anchor="middle" font-size="11" font-weight="650" fill="var(--text)">inlier</text>
+  <circle cx="716" cy="220" r="5.5" fill="var(--accent-red)"/>
+  <text x="716" y="240" text-anchor="middle" font-size="11" font-weight="650" fill="var(--accent-red)">outlier</text>
+  <line x1="346" y1="150" x2="494" y2="186" stroke="currentColor" stroke-width="1.4" stroke-dasharray="5 4"/>
+  <text x="420" y="158" text-anchor="middle" font-size="11" fill="var(--text-soft)">the same 3-D point</text>
+  <text x="430" y="300" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">The shaded band is the reprojection threshold, in pixels.</text>
+  <text x="430" y="324" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Tighten it and correct matches become outliers; loosen it and a wrong model starts to look supported.</text>
+  <text x="430" y="352" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">"Not enough inliers" is therefore as often a threshold statement as a matching one.</text>
+</svg>
+
+*Figure 1 — RANSAC never judges whether two patches look alike; the descriptor stage already did that. It judges whether a candidate match is consistent with a single camera geometry, within a pixel band you chose.*
+
 ## Minimal reproducible solution
 
 The fix is to loosen the ratio test enough to keep ambiguous-but-correct matches, set a resolution-appropriate RANSAC threshold, and use OpenCV's USAC estimator (`USAC_MAGSAC`), which is markedly more robust to the exact threshold than the legacy `FM_RANSAC`. The routine below verifies one pair and returns the inlier ratio so the caller can decide, rather than dropping the edge silently.
@@ -90,6 +118,31 @@ def verify_pair_planar_safe(kp1, desc1, kp2, desc2,
     return p1[m], p2[m], r_h, "homography"
 ```
 
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="rt-t rt-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="rt-t">Lowe ratio distributions on a good pair and on a repetitive-texture pair</title>
+  <desc id="rt-d">Two distributions of the nearest to second-nearest descriptor distance ratio. On a well-textured pair the distribution is strongly bimodal: a large mass of true matches below a ratio of about zero point six and a separate mass of ambiguous matches above zero point eight, so a threshold at zero point seven separates them cleanly. On a repetitive-texture pair such as crop rows or roof tiles the two masses merge into a single hump centred near zero point eight, so no threshold separates them and tightening the ratio simply discards nearly everything. A vertical line marks the usual zero point seven threshold across both.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <line x1="90" y1="60" x2="90" y2="280" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <line x1="90" y1="280" x2="800" y2="280" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <g font-size="11" fill="var(--muted)">
+    <text x="90" y="302" text-anchor="middle">0.3</text>
+    <text x="268" y="302" text-anchor="middle">0.5</text>
+    <text x="445" y="302" text-anchor="middle">0.7</text>
+    <text x="622" y="302" text-anchor="middle">0.9</text>
+    <text x="790" y="302" text-anchor="middle">1.0</text>
+  </g>
+  <text x="445" y="326" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text-soft)">nearest / second-nearest descriptor distance</text>
+  <line x1="445" y1="60" x2="445" y2="280" stroke="var(--accent-gold)" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="456" y="76" text-anchor="start" font-size="11.5" font-weight="700" fill="var(--accent-gold)">ratio threshold 0.7</text>
+  <polyline points="90,272 179,180 268,110 357,178 445,244 534,222 622,150 711,196 790,262" fill="none" stroke="var(--accent-green)" stroke-width="2.6"/>
+  <text x="250" y="94" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-green)">well-textured pair</text>
+  <polyline points="90,278 179,272 268,258 357,214 445,150 534,104 622,132 711,206 790,266" fill="none" stroke="var(--accent-red)" stroke-width="2.6" stroke-dasharray="7 4"/>
+  <text x="596" y="92" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-red)">repetitive texture</text>
+  <text x="445" y="352" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">When the two masses merge there is no threshold to find — the fix is more viewpoint diversity, not a smaller number.</text>
+</svg>
+
+*Figure 2 — The ratio test works because true matches are usually much closer to their best candidate than to their second-best. Over crop rows or roof tiles that assumption fails outright, and the histogram says so before RANSAC ever runs.*
+
 ## Edge-case matrix
 
 These are the input conditions that actually produce inlier collapse on UAV blocks, the downstream symptom each causes if unhandled, and the expected handling.
@@ -102,6 +155,36 @@ These are the input conditions that actually produce inlier collapse on UAV bloc
 | Near-planar overlap (flat field, water) | Fundamental matrix degenerate or `None` | Fall back to a homography model (planar-safe wrapper) |
 | Fewer than `min_matches` after ratio test | RANSAC fits a model from too few points; false-valid edge | Reject the pair explicitly; do not admit degenerate geometry |
 | Unseeded RANSAC across a batch | Inlier count varies run to run; non-reproducible drops | `cv2.setRNGSeed(0)` before verification for deterministic results |
+
+<svg viewBox="0 0 860 360" role="img" aria-labelledby="it-t it-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="it-t">Iterations RANSAC needs as the inlier fraction falls</title>
+  <desc id="it-d">A curve of the number of random samples required to reach ninety-nine percent confidence of drawing one all-inlier sample, plotted against the inlier fraction for a seven-point model. At an eighty percent inlier fraction only a handful of iterations are needed; at fifty percent it is in the hundreds; at thirty percent it is in the thousands; and at twenty percent it passes thirty thousand. Markers show the default iteration counts of common implementations falling below the curve once the inlier fraction drops under about a third, which is where the estimate silently becomes a lottery rather than a fit.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="360" fill="var(--surface)"/>
+  <line x1="100" y1="50" x2="100" y2="270" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <line x1="100" y1="270" x2="790" y2="270" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <g font-size="11" fill="var(--muted)">
+    <text x="130" y="292" text-anchor="middle">20%</text>
+    <text x="290" y="292" text-anchor="middle">30%</text>
+    <text x="450" y="292" text-anchor="middle">50%</text>
+    <text x="610" y="292" text-anchor="middle">65%</text>
+    <text x="770" y="292" text-anchor="middle">80%</text>
+    <text x="92" y="274" text-anchor="end">10</text>
+    <text x="92" y="216" text-anchor="end">10²</text>
+    <text x="92" y="158" text-anchor="end">10³</text>
+    <text x="92" y="100" text-anchor="end">10⁴</text>
+    <text x="92" y="58" text-anchor="end">10⁵</text>
+  </g>
+  <text x="445" y="316" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text-soft)">inlier fraction among candidate matches</text>
+  <text x="44" y="160" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text-soft)" transform="rotate(-90 44 160)">samples needed</text>
+  <line x1="100" y1="196" x2="790" y2="196" stroke="var(--accent-gold)" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="790" y="188" text-anchor="end" font-size="11.5" font-weight="700" fill="var(--accent-gold)">typical default maxIters = 2000</text>
+  <polyline points="130,72 210,124 290,156 370,186 450,208 530,228 610,244 690,256 770,264" fill="none" stroke="var(--primary)" stroke-width="2.8"/>
+  <circle cx="290" cy="156" r="6" fill="var(--accent-red)"/>
+  <text x="302" y="146" text-anchor="start" font-size="11.5" font-weight="700" fill="var(--accent-red)">below 33% the default is already short</text>
+  <text x="445" y="342" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Raising maxIters buys correctness only while the inlier fraction is merely low; at very low fractions it only buys time.</text>
+</svg>
+
+*Figure 3 — The iteration budget is not a tuning knob, it is a function of the inlier fraction. Once that fraction drops below about a third, a default-configured RANSAC is not failing to find the model — it is not looking long enough to find it.*
 
 ## Verification snippet
 

@@ -26,9 +26,16 @@ permalink: /index.html
       exhaustion during dense matching, silent CRS drift, alignment convergence failures, and batch
       scaling bottlenecks — each with copy-ready Python you can drop into your own pipeline.
     </p>
+    <p class="hero-text hero-scope">
+      {{ collections.content | length }} pages across four sections now cover the whole chain —
+      ingestion and flight geometry, feature matching and bundle adjustment, ground control and
+      datum handling, and surface generation through to web delivery — including unattended job
+      orchestration, GPU-accelerated dense matching, RTK/PPK geotagging, contour and hillshade
+      derivation, and serving orthomosaics as web tiles.
+    </p>
     <div class="hero-cta">
       {% for s in sections %}
-      <a class="cta-button" href="{{ site.url }}{{ s.url }}" style="--accent: {{ s.color }}">
+      <a class="cta-button" href="{{ site.url }}{{ s.url }}" style="--accent-l: {{ s.color }}; --accent-d: {{ s.colorDark }}">
         <span class="cta-icon">{{ s.icon | safe }}</span>
         <span class="cta-label">{{ s.label }}</span>
         <span class="cta-arrow" aria-hidden="true">→</span>
@@ -41,12 +48,12 @@ permalink: /index.html
 <section class="home-sections">
   <div class="section-head">
     <h2>What you'll find here</h2>
-    <p>Four focused areas, each a complete workflow from ingestion to survey-grade export.</p>
+    <p>Four focused areas, each a complete workflow from ingestion through reconstruction to survey-grade export and web delivery.</p>
   </div>
   <div class="card-grid">
     {% for s in sections %}
     {% set topics = s.url | childrenOf %}
-    <article class="section-card" style="--accent: {{ s.color }}">
+    <article class="section-card" style="--accent-l: {{ s.color }}; --accent-d: {{ s.colorDark }}">
       <div class="section-card-head">
         <span class="section-card-icon">{{ s.icon | safe }}</span>
         <h3><a href="{{ site.url }}{{ s.url }}">{{ s.url | titleOf }}</a></h3>
@@ -65,22 +72,63 @@ permalink: /index.html
 
 <section class="home-featured">
   <div class="section-head">
-    <h2>Start here: popular deep-dive fixes</h2>
-    <p>Battle-tested, copy-ready solutions to the failures that actually break mapping jobs.</p>
+    <h2>New: five topic areas added this release</h2>
+    <p>Each opens onto its own in-depth guides, wired into the sections they extend.</p>
   </div>
   <div class="related-grid">
-    {% for s in sections %}
-      {% for t in (s.url | childrenOf) %}
-        {% for leaf in t.children %}
-    <a class="related-card" href="{{ site.url }}{{ leaf.url }}" style="--accent: {{ s.color }}">
+    {% for n in featured.newTopics %}
+      {% for s in sections %}{% if s.slug == n.section %}
+    <a class="related-card" href="{{ site.url }}{{ n.url }}" style="--accent-l: {{ s.color }}; --accent-d: {{ s.colorDark }}">
       <span class="related-eyebrow">{{ s.label }}</span>
-      <span class="related-title">{{ leaf.title }}</span>
-      {% if leaf.summary %}<span class="related-summary">{{ leaf.summary }}</span>{% endif %}
+      <span class="related-title">{{ n.url | titleOf }}</span>
+      <span class="related-summary">{{ n.blurb }}</span>
     </a>
-        {% endfor %}
-      {% endfor %}
+      {% endif %}{% endfor %}
     {% endfor %}
   </div>
+</section>
+
+<section class="home-featured">
+  <div class="section-head">
+    <h2>Start here: the failures that bring people to this site</h2>
+    <p>Battle-tested, copy-ready solutions to the errors that stop a mapping job outright.</p>
+  </div>
+  <div class="related-grid">
+    {% for url in featured.startHere %}
+      {% for s in sections %}{% if url.startsWith(s.url) %}
+    <a class="related-card" href="{{ site.url }}{{ url }}" style="--accent-l: {{ s.color }}; --accent-d: {{ s.colorDark }}">
+      <span class="related-eyebrow">{{ s.label }}</span>
+      <span class="related-title">{{ url | titleOf }}</span>
+    </a>
+      {% endif %}{% endfor %}
+    {% endfor %}
+  </div>
+</section>
+
+<section class="home-featured">
+  <div class="section-head">
+    <h2>Every in-depth guide</h2>
+    <p>The full catalogue, grouped by the topic each guide sits under.</p>
+  </div>
+  {% for s in sections %}
+  <div class="catalogue-section">
+    <h3 class="catalogue-heading" style="--accent-l: {{ s.color }}; --accent-d: {{ s.colorDark }}">
+      <a href="{{ site.url }}{{ s.url }}">{{ s.label }}</a>
+    </h3>
+    {% for t in (s.url | childrenOf) %}
+    <div class="catalogue-topic">
+      <p class="catalogue-topic-title"><a href="{{ site.url }}{{ t.url }}">{{ t.title }}</a></p>
+      {% if t.children.length %}
+      <ul class="catalogue-list">
+        {% for leaf in t.children %}
+        <li><a href="{{ site.url }}{{ leaf.url }}">{{ leaf.title }}</a></li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
 </section>
 {% endblock %}
 

@@ -1,6 +1,45 @@
-/* Client enhancements: nav, copy buttons, TOC, FAQ accordions, mermaid, KaTeX, SW. */
+/* Client enhancements: theme toggle, nav, copy buttons, TOC, FAQ accordions, SW. */
 (function () {
   "use strict";
+
+  /* -------------------------------------------------------- Theme toggle */
+  /* The scheme itself is already resolved by the inline <head> script, which
+     runs before first paint. This only wires the control: flip the attribute,
+     remember the choice, and keep the button's accessible name describing the
+     scheme the next click would move to. */
+  function initTheme() {
+    var btn = document.querySelector("[data-theme-toggle]");
+    if (!btn) return;
+    var root = document.documentElement;
+
+    function label() {
+      var dark = root.getAttribute("data-theme") === "dark";
+      btn.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
+      btn.setAttribute("title", dark ? "Switch to light theme" : "Switch to dark theme");
+    }
+
+    label();
+    btn.addEventListener("click", function () {
+      var next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      root.setAttribute("data-theme", next);
+      try { localStorage.setItem("theme", next); } catch (e) { /* private mode */ }
+      label();
+    });
+
+    // Follow the OS while the reader has not expressed a preference of their own.
+    if (window.matchMedia) {
+      var mq = window.matchMedia("(prefers-color-scheme: dark)");
+      var onChange = function (e) {
+        var stored;
+        try { stored = localStorage.getItem("theme"); } catch (err) { stored = null; }
+        if (stored === "light" || stored === "dark") return;
+        root.setAttribute("data-theme", e.matches ? "dark" : "light");
+        label();
+      };
+      if (mq.addEventListener) mq.addEventListener("change", onChange);
+      else if (mq.addListener) mq.addListener(onChange);
+    }
+  }
 
   /* ---------------------------------------------------------- Mobile nav */
   function initNav() {
@@ -133,37 +172,6 @@
     });
   }
 
-  /* --------------------------------------------------------------- Mermaid */
-  function initMermaid() {
-    if (!document.querySelector(".mermaid")) return;
-    loadScript("/assets/vendor/mermaid.min.js", function () {
-      if (!window.mermaid) return;
-      window.mermaid.initialize({
-        startOnLoad: false,
-        securityLevel: "strict",
-        theme: "base",
-        fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, sans-serif",
-        themeVariables: {
-          primaryColor: "#e4f5f9",
-          primaryBorderColor: "#0e7490",
-          primaryTextColor: "#16323d",
-          lineColor: "#5f7682",
-          secondaryColor: "#f3e9ff",
-          tertiaryColor: "#f5f9fb",
-        },
-      });
-      try { window.mermaid.run({ querySelector: ".mermaid" }); } catch (e) { /* noop */ }
-    });
-  }
-
-  function loadScript(src, cb) {
-    var s = document.createElement("script");
-    s.src = src;
-    s.defer = true;
-    s.onload = cb;
-    document.head.appendChild(s);
-  }
-
   /* ------------------------------------------------------- Service worker */
   function initSW() {
     if (!("serviceWorker" in navigator)) return;
@@ -178,11 +186,11 @@
   }
 
   ready(function () {
+    initTheme();
     initNav();
     initFAQ();       // run before TOC so converted nodes aren't double-counted
     initCopyButtons();
     initTOC();
-    initMermaid();
     initSW();
   });
 })();

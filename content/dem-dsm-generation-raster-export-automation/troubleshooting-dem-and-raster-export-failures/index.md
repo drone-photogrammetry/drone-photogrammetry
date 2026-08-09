@@ -37,6 +37,7 @@ Diagnosis is a decision tree, not a checklist. You start from a single observed 
 <svg viewBox="0 0 920 556" role="img" aria-labelledby="tde-tree-title tde-tree-desc" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:auto;max-width:900px;margin:0 auto;font-family:inherit">
   <title id="tde-tree-title">Diagnostic decision tree for DEM and raster export failures</title>
   <desc id="tde-tree-desc">A top-down decision tree. A single observed symptom flows into a metadata inspection step using gdalinfo and rasterio. From there four candidate stages branch out: an all-nodata raster from PDAL rasterization, a wrong or absent CRS on the output, an out-of-memory failure during export, and a raster that opens black in a viewer. Each stage points down to its narrowest fix: check PDAL bounds and set nodata, assign or rewrite the CRS, use windowed IO and cap GDAL_CACHEMAX, and set nodata or alpha and rebuild overviews. All four fixes converge on a final verification step that re-runs gdalinfo statistics and COG validation.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="920" height="556" fill="var(--surface)"/>
   <defs>
     <marker id="tde-h" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
     <marker id="tde-hg" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="var(--accent-green)"/></marker>
@@ -204,6 +205,57 @@ def grid_intersects(cloud: dict, req_minx: float, req_miny: float,
 
 If `grid_intersects` returns `False`, the raster is empty because the requested `origin_x`/`origin_y` or a hard-coded bounds string in the `writers.gdal` stage sits in a different coordinate space than the cloud — frequently a metres-vs-degrees confusion, or a UTM extent requested against a cloud still in a local frame. That is a rasterization-stage fault, and the fix lives in the [DSM and DTM generation with PDAL](https://www.dronephotogrammetry.org/dem-dsm-generation-raster-export-automation/generating-dsm-and-dtm-from-point-clouds-with-pdal/) guide, alongside the related [fixing PDAL pipeline JSON schema errors](https://www.dronephotogrammetry.org/dem-dsm-generation-raster-export-automation/generating-dsm-and-dtm-from-point-clouds-with-pdal/fixing-pdal-pipeline-json-schema-errors/) guide when the pipeline definition itself is malformed. If `num_points` is near zero, an upstream `filters.range` or `filters.smrf` classification removed every point, and no writer setting can rasterize an empty cloud.
 
+<svg viewBox="0 0 860 400" role="img" aria-labelledby="iso-t iso-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="iso-t">Bisecting an export pipeline to find the stage that broke it</title>
+  <desc id="iso-d">A five-stage export chain — point cloud, rasterisation, reprojection, compression and COG re-emission — with a checkpoint written after each stage. A defect is observed in the final product. The bisection walks backward, opening each checkpoint and testing the single property that stage was responsible for: CRS after reprojection, value range after rasterisation, structural validity after re-emission. The first checkpoint that already carries the defect identifies the stage. A note observes that writing the intermediates costs disk and saves the entire class of "somewhere in the pipeline" investigations.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="400" fill="var(--surface)"/>
+  <defs>
+    <marker id="is-a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
+  </defs>
+  <g>
+    <rect x="40" y="70" width="140" height="54" rx="8" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+    <text x="110" y="102" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">point cloud</text>
+    <rect x="210" y="70" width="140" height="54" rx="8" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+    <text x="280" y="102" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">rasterise</text>
+    <rect x="380" y="70" width="140" height="54" rx="8" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+    <text x="450" y="102" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">reproject</text>
+    <rect x="550" y="70" width="140" height="54" rx="8" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+    <text x="620" y="102" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">compress</text>
+    <rect x="710" y="70" width="110" height="54" rx="8" fill="var(--surface)" stroke="var(--accent-red)" stroke-width="1.6"/>
+    <text x="765" y="102" text-anchor="middle" font-size="12" font-weight="650" fill="var(--accent-red)">defect seen</text>
+  </g>
+  <g stroke="currentColor" stroke-width="1.5" marker-end="url(#is-a)">
+    <line x1="184" y1="97" x2="206" y2="97"/>
+    <line x1="354" y1="97" x2="376" y2="97"/>
+    <line x1="524" y1="97" x2="546" y2="97"/>
+    <line x1="694" y1="97" x2="706" y2="97"/>
+  </g>
+  <g stroke="var(--primary)" stroke-width="1.5" stroke-dasharray="5 4">
+    <line x1="270" y1="128" x2="270" y2="176"/>
+    <line x1="440" y1="128" x2="440" y2="176"/>
+    <line x1="610" y1="128" x2="610" y2="176"/>
+  </g>
+  <g>
+    <rect x="190" y="180" width="160" height="88" rx="9" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.5"/>
+    <text x="270" y="206" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">checkpoint A</text>
+    <text x="270" y="228" text-anchor="middle" font-size="11.5" fill="var(--text)">test value range</text>
+    <text x="270" y="250" text-anchor="middle" font-size="11.5" fill="var(--text)">and NoData coverage</text>
+    <rect x="360" y="180" width="160" height="88" rx="9" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.5"/>
+    <text x="440" y="206" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">checkpoint B</text>
+    <text x="440" y="228" text-anchor="middle" font-size="11.5" fill="var(--text)">test CRS and</text>
+    <text x="440" y="250" text-anchor="middle" font-size="11.5" fill="var(--text)">geotransform</text>
+    <rect x="530" y="180" width="160" height="88" rx="9" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.5"/>
+    <text x="610" y="206" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">checkpoint C</text>
+    <text x="610" y="228" text-anchor="middle" font-size="11.5" fill="var(--text)">test structure</text>
+    <text x="610" y="250" text-anchor="middle" font-size="11.5" fill="var(--text)">and tags</text>
+  </g>
+  <text x="430" y="312" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">Walk backward. The first checkpoint that already shows the defect names the stage that produced it.</text>
+  <text x="430" y="340" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Each test checks only the property its stage is responsible for, so a passing checkpoint is genuine evidence rather than an absence of complaints.</text>
+  <text x="430" y="374" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Intermediates cost disk. They replace the entire class of "somewhere in the export" investigations.</text>
+</svg>
+
+*Figure 2 — Bisection works on pipelines for the same reason it works on commits, provided each stage leaves something behind to inspect. Keeping the intermediates is the whole technique.*
+
 ## Step 4: Apply the narrowest fix and re-verify
 
 Only now do you change anything, and you change exactly one thing. Assigning a missing CRS is a metadata-only rewrite that must never touch pixels; setting a nodata value or building a mask changes how existing pixels are *interpreted*, not their values; capping memory changes only the writer's environment. The routine below handles the two most common metadata-only fixes — stamping a known CRS onto a raster that lost it, and declaring the correct nodata — using rasterio's `update` mode so the pixel data is preserved byte-for-byte.
@@ -245,6 +297,32 @@ This table is the fast path: match the error text or visible symptom in the firs
 | Process killed, `returncode == -9` | OOM reaper | `dmesg` / exit signal | Same as above; reduce warp memory `-wm` |
 | GeoTIFF opens solid black | nodata / band / overview | `band min == max` from Step 2 | Set nodata or alpha, fix band order, rebuild overviews |
 | COG fails validation | COG structure | `validate_cloud_optimized_geotiff` | Rewrite tiled with internal overviews (see COG guide) |
+
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="nrw-t nrw-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="nrw-t">Narrowing a fix so it does not create the next failure</title>
+  <desc id="nrw-d">A comparison of two responses to a diagnosed export failure. The broad response changes several settings at once — compression, block size, resampling and thread count — the export succeeds, and nobody can say which change mattered or what the others cost. The narrow response changes only the setting the diagnosis implicated, re-runs the same verification, and records the change in the run manifest, so the next occurrence is a lookup rather than an investigation. Below, both are shown six months later: the broad fix has accumulated four unexplained settings, the narrow one a short, dated list of reasons.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <rect x="40" y="50" width="370" height="180" rx="10" fill="var(--surface)" stroke="var(--accent-red)" stroke-width="1.7"/>
+  <text x="225" y="82" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-red)">broad fix</text>
+  <text x="225" y="112" text-anchor="middle" font-size="11.5" fill="var(--text)">change compression, block size,</text>
+  <text x="225" y="134" text-anchor="middle" font-size="11.5" fill="var(--text)">resampling and thread count together</text>
+  <text x="225" y="164" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--text)">export succeeds</text>
+  <text x="225" y="192" text-anchor="middle" font-size="11.5" fill="var(--text)">nobody knows which change mattered</text>
+  <text x="225" y="214" text-anchor="middle" font-size="11.5" fill="var(--text)">or what the other three cost</text>
+  <rect x="450" y="50" width="370" height="180" rx="10" fill="var(--primary-050)" stroke="var(--accent-green)" stroke-width="1.7"/>
+  <text x="635" y="82" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-green)">narrow fix</text>
+  <text x="635" y="112" text-anchor="middle" font-size="11.5" fill="var(--text)">change only what the diagnosis</text>
+  <text x="635" y="134" text-anchor="middle" font-size="11.5" fill="var(--text)">implicated, then re-run the same check</text>
+  <text x="635" y="164" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--text)">export succeeds</text>
+  <text x="635" y="192" text-anchor="middle" font-size="11.5" fill="var(--text)">the change is recorded with its reason</text>
+  <text x="635" y="214" text-anchor="middle" font-size="11.5" fill="var(--text)">in the run manifest</text>
+  <text x="430" y="280" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">six months later</text>
+  <text x="225" y="310" text-anchor="middle" font-size="11.5" fill="var(--accent-red)">four settings nobody dares to touch</text>
+  <text x="635" y="310" text-anchor="middle" font-size="11.5" fill="var(--accent-green)">a short dated list, each with a reason</text>
+  <text x="430" y="352" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">The narrow fix is not tidier for its own sake: it is the only one that leaves the next person able to reverse it safely.</text>
+</svg>
+
+*Figure 3 — The temptation after a long diagnosis is to change everything that might help. Configuration accumulated that way is indistinguishable from configuration that is required, which is how export settings become untouchable.*
 
 ## Verification and output inspection
 

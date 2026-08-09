@@ -25,7 +25,7 @@
 <div class="content-layout">
   <aside class="content-sidebar" aria-label="Section navigation">
     {% if currentSection %}
-    <div class="sidebar-heading" style="--accent: {{ currentSection.color }}">
+    <div class="sidebar-heading" style="--accent-l: {{ currentSection.color }}; --accent-d: {{ currentSection.colorDark }}">
       <span class="sidebar-heading-icon">{{ currentSection.icon | safe }}</span>
       {{ currentSection.label }}
     </div>
@@ -35,7 +35,7 @@
     {% endif %}
   </aside>
 
-  <article class="article" style="{% if currentSection %}--accent: {{ currentSection.color }}{% endif %}">
+  <article class="article" style="{% if currentSection %}--accent-l: {{ currentSection.color }}; --accent-d: {{ currentSection.colorDark }}{% endif %}">
     <nav class="breadcrumbs" aria-label="Breadcrumb">
       <ol>
         {% for c in crumbs %}

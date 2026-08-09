@@ -35,6 +35,7 @@ Error distribution is a four-gate pipeline, and each gate exists to stop a diffe
 <svg viewBox="0 0 940 268" role="img" aria-labelledby="f3-title f3-desc" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:auto;margin:0 auto;font-family:inherit">
   <title id="f3-title">Four-gate residual-distribution pipeline</title>
   <desc id="f3-desc">A left-to-right data-flow diagram of four sequential gates. Gate one validates CRS and vertical datum and stops mixed-datum contamination. Gate two runs bundle adjustment with residual-driven GCP weighting and stops clustered residual. Gate three applies a block-wise orthorectification correction surface and stops seam-line jumps. Gate four measures per-tile RMSE for quality assurance and stops out-of-tolerance tiles. A dashed feedback arrow returns from gate four to gate two, labelled tile FAIL, re-weight and reprocess.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="940" height="268" fill="var(--surface)"/>
   <defs>
     <marker id="f3-head" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
     <marker id="f3-fail" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="var(--accent-gold)"/></marker>
@@ -183,6 +184,33 @@ def optimize_gcp_weights(
 
 Choosing the multiplier is the key decision here, and it is the same trade-off discussed in [setting accuracy thresholds for survey projects](https://www.dronephotogrammetry.org/ground-control-point-optimization-coordinate-sync/setting-accuracy-thresholds-for-survey-projects/): too tight and you discard legitimately constrained markers, collapsing the network; too loose and a blunder survives into the adjustment and bends the mosaic.
 
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="wgt-t wgt-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="wgt-t">Down-weighting an uncertain observation instead of deleting it</title>
+  <desc id="wgt-d">Three treatments of one poorly observed control point shown as a lever balancing on the block. Given full weight, the uncertain point pulls the adjusted surface noticeably toward itself. Deleted outright, the surface loses all constraint in that corner and drifts freely. Down-weighted by its inverse variance, the point still constrains the corner but contributes proportionally to how well it was measured, and the surface sits between the two extremes. A note gives the practical rule: delete only what is demonstrably wrong, down-weight what is merely uncertain.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <text x="150" y="46" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-red)">full weight</text>
+  <path d="M50,240 H270" fill="none" stroke="var(--border-strong)" stroke-width="1.6" stroke-dasharray="5 4"/>
+  <path d="M50,240 C110,238 180,214 270,180" fill="none" stroke="var(--primary)" stroke-width="2.6"/>
+  <circle cx="270" cy="180" r="7" fill="var(--accent-red)"/>
+  <text x="160" y="292" text-anchor="middle" font-size="11.5" fill="var(--text)">the uncertain point drags the surface</text>
+  <text x="160" y="314" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">everything near it is biased</text>
+  <text x="430" y="46" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-gold)">deleted</text>
+  <path d="M330,240 H550" fill="none" stroke="var(--border-strong)" stroke-width="1.6" stroke-dasharray="5 4"/>
+  <path d="M330,240 C390,242 460,268 550,296" fill="none" stroke="var(--primary)" stroke-width="2.6"/>
+  <text x="550" y="180" text-anchor="middle" font-size="12" fill="var(--muted)">(removed)</text>
+  <text x="440" y="292" text-anchor="middle" font-size="11.5" fill="var(--text)">no constraint left in this corner</text>
+  <text x="440" y="314" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">the surface drifts unopposed</text>
+  <text x="710" y="46" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-green)">down-weighted</text>
+  <path d="M610,240 H830" fill="none" stroke="var(--border-strong)" stroke-width="1.6" stroke-dasharray="5 4"/>
+  <path d="M610,240 C670,240 740,232 830,222" fill="none" stroke="var(--primary)" stroke-width="2.6"/>
+  <circle cx="830" cy="222" r="7" fill="none" stroke="var(--accent-green)" stroke-width="2.4"/>
+  <text x="720" y="292" text-anchor="middle" font-size="11.5" fill="var(--text)">constrains in proportion to its quality</text>
+  <text x="720" y="314" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">weight = 1 / σ²</text>
+  <text x="430" y="356" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">Delete what is demonstrably wrong. Down-weight what is merely uncertain.</text>
+</svg>
+
+*Figure 2 — Deleting a doubtful control point feels conservative and is not: it replaces a slightly biased corner with an unconstrained one. Inverse-variance weighting is how a measurement contributes exactly as much as it deserves.*
+
 ## Step 3: Apply a correction surface block by block
 
 Once bundle adjustment stabilizes, the pipeline moves to dense reconstruction and orthorectification. Distributing the *remaining* residual across the final raster requires block-wise processing that respects tile boundaries, because a correction applied independently per tile produces visible jumps at the seams. The routine below reads and writes the orthomosaic in memory-safe windows, enforces the target CRS on the source, and leaves an explicit hook where a smooth residual surface (for example a low-order polynomial or a thin-plate spline fitted to the GCP residuals) is evaluated per window. Windowed raster I/O keeps peak memory proportional to one block rather than the whole mosaic, the same constraint that governs [memory management for large point clouds](https://www.dronephotogrammetry.org/automated-image-alignment-feature-matching-workflows/memory-management-for-large-point-clouds/) earlier in the reconstruction.
@@ -238,6 +266,41 @@ def write_chunked_orthomosaic(
 ```
 
 The single most important property of the correction surface is that it is fitted *once* over the entire mosaic and merely *sampled* per window. Fitting a separate surface per tile is the classic cause of the seam-line artefact described in the troubleshooting section below.
+
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="srf-t srf-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="srf-t">A correction surface applied block by block</title>
+  <desc id="srf-d">A survey area divided into a grid of tiles with residual vectors measured at control points scattered across it. A smooth correction surface is fitted through those residuals, shown as contour bands, and each tile is then shifted by the surface value at its centre. Two cautions are drawn: extrapolation beyond the outermost control, where the fitted surface has no support and should be clamped rather than extended; and a tile containing a single anomalous residual, where fitting through it would bend the surface for its neighbours as well.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <path d="M60,60 H560 V300 H60 Z" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <g stroke="var(--border)" stroke-width="1">
+    <line x1="185" y1="60" x2="185" y2="300"/><line x1="310" y1="60" x2="310" y2="300"/><line x1="435" y1="60" x2="435" y2="300"/>
+    <line x1="60" y1="140" x2="560" y2="140"/><line x1="60" y1="220" x2="560" y2="220"/>
+  </g>
+  <g fill="none" stroke="var(--primary)" stroke-width="1.6" stroke-dasharray="6 4">
+    <ellipse cx="300" cy="180" rx="200" ry="100"/>
+    <ellipse cx="300" cy="180" rx="130" ry="66"/>
+    <ellipse cx="300" cy="180" rx="60" ry="32"/>
+  </g>
+  <g fill="var(--accent-green)">
+    <circle cx="120" cy="100" r="4"/><circle cx="250" cy="96" r="4"/><circle cx="380" cy="104" r="4"/><circle cx="500" cy="98" r="4"/>
+    <circle cx="120" cy="180" r="4"/><circle cx="300" cy="180" r="4"/><circle cx="500" cy="182" r="4"/>
+    <circle cx="120" cy="264" r="4"/><circle cx="250" cy="268" r="4"/><circle cx="380" cy="260" r="4"/><circle cx="500" cy="266" r="4"/>
+  </g>
+  <circle cx="380" cy="104" r="10" fill="none" stroke="var(--accent-red)" stroke-width="2"/>
+  <text x="310" y="336" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">correction surface fitted through the residuals, sampled per tile</text>
+  <rect x="600" y="70" width="220" height="120" rx="10" fill="var(--surface)" stroke="var(--accent-red)" stroke-width="1.6"/>
+  <text x="710" y="100" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-red)">one anomalous residual</text>
+  <text x="710" y="126" text-anchor="middle" font-size="11.5" fill="var(--text)">fitting through it bends the</text>
+  <text x="710" y="146" text-anchor="middle" font-size="11.5" fill="var(--text)">surface for its neighbours too</text>
+  <text x="710" y="172" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--text)">screen residuals before fitting</text>
+  <rect x="600" y="212" width="220" height="120" rx="10" fill="var(--surface)" stroke="var(--accent-gold)" stroke-width="1.6"/>
+  <text x="710" y="242" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-gold)">outside the control hull</text>
+  <text x="710" y="268" text-anchor="middle" font-size="11.5" fill="var(--text)">the surface has no support</text>
+  <text x="710" y="288" text-anchor="middle" font-size="11.5" fill="var(--text)">and will extrapolate freely</text>
+  <text x="710" y="314" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--text)">clamp at the hull boundary</text>
+</svg>
+
+*Figure 3 — A correction surface is an interpolator, and interpolators are only trustworthy inside their data. Both cautions here produce plausible output, which is why they have to be handled deliberately rather than noticed later.*
 
 ## Step 4: Measure and flag residual per tile
 

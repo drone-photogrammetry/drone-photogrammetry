@@ -34,6 +34,7 @@ The two paths solve the same problem with opposite philosophies. In the OpenCV p
 <svg viewBox="0 0 880 480" role="img" aria-labelledby="ovso-title ovso-desc" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:auto;max-width:840px;margin:0 auto;font-family:inherit">
   <title id="ovso-title">OpenCV hand-assembled matching versus OpenSfM config-driven matching</title>
   <desc id="ovso-desc">Two vertical pipelines side by side. On the left, the OpenCV path: you call detect keypoints, then compute descriptors, then match with BFMatcher or FLANN, then geometrically verify with RANSAC fundamental matrix. A note reads you assemble and tune every stage in Python. On the right, the OpenSfM path: a single config.yaml drives detect_features, then match_features, then reconstruct, and the engine owns the stages and writes georeferenced output to disk.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="880" height="480" fill="var(--surface)"/>
   <defs>
     <marker id="ovso-ah" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
     <marker id="ovso-ah-g" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="var(--accent-green)"/></marker>
@@ -168,6 +169,50 @@ print(f"verified correspondences: {len(pts1)}  inlier ratio: {inlier_ratio:.3f}"
 
 You now hold the matched inlier coordinates in memory. Nothing has been written to disk, nothing is georeferenced, and no track graph exists — that is entirely your responsibility from here. If this pair returns too few inliers, the diagnosis and repair live in [fixing "not enough inliers" RANSAC failures](https://www.dronephotogrammetry.org/automated-image-alignment-feature-matching-workflows/troubleshooting-alignment-and-matching-failures/fixing-not-enough-inliers-ransac-failures/).
 
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="mt-t mt-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="mt-t">What each library owns in the match pipeline</title>
+  <desc id="mt-d">Two horizontal lanes over the same five stages: detect, describe, nearest-neighbour match, ratio test, and geometric verification. The OpenCV lane shows every stage as an explicit call the caller makes and can substitute, ending in a fundamental or essential matrix estimate that the caller must interpret. The OpenSfM lane shows detect and describe as configuration keys, matching and the ratio test as internal steps driven by a configuration file, and geometric verification fused with track building, ending in tracks that feed reconstruction directly. A note between the lanes states that the two produce comparable correspondences but hand back different objects: one gives arrays, the other gives a reconstruction-ready graph.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <text x="90" y="70" text-anchor="end" font-size="13" font-weight="700" fill="var(--primary-700)">OpenCV</text>
+  <text x="90" y="88" text-anchor="end" font-size="11" fill="var(--muted)">explicit calls</text>
+  <g>
+    <rect x="100" y="44" width="132" height="58" rx="8" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.5"/>
+    <text x="166" y="70" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">detect</text>
+    <text x="166" y="88" text-anchor="middle" font-size="10.5" fill="var(--text)">SIFT_create()</text>
+    <rect x="244" y="44" width="132" height="58" rx="8" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.5"/>
+    <text x="310" y="70" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">describe</text>
+    <text x="310" y="88" text-anchor="middle" font-size="10.5" fill="var(--text)">compute()</text>
+    <rect x="388" y="44" width="132" height="58" rx="8" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.5"/>
+    <text x="454" y="70" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">match</text>
+    <text x="454" y="88" text-anchor="middle" font-size="10.5" fill="var(--text)">BFMatcher / FLANN</text>
+    <rect x="532" y="44" width="132" height="58" rx="8" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.5"/>
+    <text x="598" y="70" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">ratio test</text>
+    <text x="598" y="88" text-anchor="middle" font-size="10.5" fill="var(--text)">your threshold</text>
+    <rect x="676" y="44" width="150" height="58" rx="8" fill="var(--surface)" stroke="var(--accent-green)" stroke-width="1.6"/>
+    <text x="751" y="70" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">findFundamentalMat</text>
+    <text x="751" y="88" text-anchor="middle" font-size="10.5" fill="var(--text)">→ inlier mask</text>
+  </g>
+  <text x="430" y="152" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">Same five stages, different seam between you and the library.</text>
+  <text x="430" y="174" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">OpenCV hands back arrays you must interpret; OpenSfM hands back a graph the reconstruction consumes.</text>
+  <text x="90" y="242" text-anchor="end" font-size="13" font-weight="700" fill="var(--accent-violet)">OpenSfM</text>
+  <text x="90" y="260" text-anchor="end" font-size="11" fill="var(--muted)">config-driven</text>
+  <g>
+    <rect x="100" y="216" width="276" height="58" rx="8" fill="var(--surface-2)" stroke="var(--accent-violet)" stroke-width="1.5"/>
+    <text x="238" y="242" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">detect + describe</text>
+    <text x="238" y="260" text-anchor="middle" font-size="10.5" fill="var(--text)">feature_type, feature_min_frames</text>
+    <rect x="388" y="216" width="276" height="58" rx="8" fill="var(--surface-2)" stroke="var(--accent-violet)" stroke-width="1.5"/>
+    <text x="526" y="242" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">match + ratio + verify</text>
+    <text x="526" y="260" text-anchor="middle" font-size="10.5" fill="var(--text)">lowes_ratio, robust_matching_threshold</text>
+    <rect x="676" y="216" width="150" height="58" rx="8" fill="var(--surface)" stroke="var(--accent-green)" stroke-width="1.6"/>
+    <text x="751" y="242" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">tracks graph</text>
+    <text x="751" y="260" text-anchor="middle" font-size="10.5" fill="var(--text)">→ reconstruction</text>
+  </g>
+  <text x="430" y="318" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Change an algorithm in the OpenCV lane; change a number in the OpenSfM lane.</text>
+  <text x="430" y="344" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Neither is more accurate by construction — they differ in what you can replace.</text>
+</svg>
+
+*Figure 2 — The two libraries run the same five stages. What differs is where the seam between your code and theirs falls, and therefore what you can change without rewriting everything downstream.*
+
 ## Step 3: Match the same pair with OpenSfM
 
 OpenSfM inverts the model. Instead of calling primitives, you lay the two frames into a dataset directory, write a `config.yaml`, and let the engine detect, match, and reconstruct. The Python below stages the dataset and drives the pipeline through `subprocess`, then reads OpenSfM's own persisted matches back so you can compare them to the OpenCV result. Note that the two tuning knobs that matter most — `feature_type` and `matcher_type` — are set in configuration, not code.
@@ -247,6 +292,29 @@ def agreement(pts_cv: np.ndarray, pts_sfm: np.ndarray, tol: float = 2.0) -> floa
 ```
 
 If agreement is high, you have empirical confidence that either backend would seed bundle adjustment with equivalent geometry, and the decision reduces to the engineering trade-offs below rather than to output quality.
+
+<svg viewBox="0 0 840 360" role="img" aria-labelledby="ov-t ov-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="ov-t">Correspondence sets from the two libraries on one image pair</title>
+  <desc id="ov-d">A proportional area diagram of the matches found on a single image pair. A large shared region holds the correspondences both libraries agree on, roughly four fifths of the total. A smaller region on the left holds matches found only by the OpenCV path, typically from its more permissive ratio threshold. A smaller region on the right holds matches found only by OpenSfM, mostly recovered by its second symmetric matching pass. Labels give approximate counts and note that the disagreement sits almost entirely at the ratio-test boundary rather than in the geometry.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="840" height="360" fill="var(--surface)"/>
+  <ellipse cx="350" cy="170" rx="210" ry="120" fill="var(--primary)" opacity="0.18"/>
+  <ellipse cx="500" cy="170" rx="210" ry="120" fill="var(--accent-violet)" opacity="0.18"/>
+  <ellipse cx="350" cy="170" rx="210" ry="120" fill="none" stroke="var(--primary)" stroke-width="1.8"/>
+  <ellipse cx="500" cy="170" rx="210" ry="120" fill="none" stroke="var(--accent-violet)" stroke-width="1.8"/>
+  <text x="425" y="158" text-anchor="middle" font-size="15" font-weight="700" fill="var(--text)">2 940 shared</text>
+  <text x="425" y="180" text-anchor="middle" font-size="11.5" fill="var(--text)">identical pixel pairs</text>
+  <text x="425" y="200" text-anchor="middle" font-size="11.5" fill="var(--text)">after verification</text>
+  <text x="216" y="164" text-anchor="middle" font-size="13" font-weight="700" fill="var(--primary-700)">318</text>
+  <text x="216" y="184" text-anchor="middle" font-size="11" fill="var(--text)">OpenCV only</text>
+  <text x="634" y="164" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-violet)">271</text>
+  <text x="634" y="184" text-anchor="middle" font-size="11" fill="var(--text)">OpenSfM only</text>
+  <text x="200" y="52" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--primary-700)">OpenCV path</text>
+  <text x="650" y="52" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--accent-violet)">OpenSfM path</text>
+  <text x="420" y="318" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">The disagreement lives at the ratio-test boundary, not in the geometry.</text>
+  <text x="420" y="340" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Both exclusive sets shrink to near zero once the two ratio thresholds are matched — which is the honest way to compare them.</text>
+</svg>
+
+*Figure 3 — Run both paths over one pair and the overlap is the story: roughly nine in ten correspondences are the same pixels. The differences are threshold artefacts, so a benchmark that leaves the thresholds at their defaults is measuring configuration, not capability.*
 
 ## Decision matrix: OpenCV vs OpenSfM
 

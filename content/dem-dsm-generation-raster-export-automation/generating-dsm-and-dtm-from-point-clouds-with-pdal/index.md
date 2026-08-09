@@ -35,6 +35,7 @@ The pipeline forks the same input cloud into two rasterization paths and merges 
 <svg viewBox="0 0 1040 380" role="img" aria-labelledby="pdal-arch-title pdal-arch-desc" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:auto;max-width:960px;margin:0 auto;font-family:inherit">
   <title id="pdal-arch-title">PDAL pipeline forking a point cloud into a DSM and a DTM raster before void fill and GeoTIFF export</title>
   <desc id="pdal-arch-desc">A left-to-right data-flow diagram. A dense LAS or LAZ point cloud is read by readers.las and forks into two branches. The upper branch takes all returns and rasterizes them with writers.gdal using output_type max or idw to produce the DSM raster. The lower branch runs filters.smrf to classify ground points, keeps only classification code 2, and rasterizes those ground points with idw to produce the DTM raster. Both rasters flow into a void-fill stage that closes small NoData holes with gdal_fillnodata, and the filled result is written out as a GeoTIFF elevation product.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="1040" height="380" fill="var(--surface)"/>
   <defs>
     <marker id="pdal-head" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
   </defs>
@@ -181,6 +182,41 @@ run_pipeline(build_dtm_pipeline("cloud.laz", "dtm.tif", resolution=0.25))
 
 Prefer `filters.smrf` over `filters.pmf` for drone photogrammetry clouds: SMRF handles the sharp breaklines and steep cut slopes typical of construction sites better and needs fewer parameters. Reach for `filters.pmf` only when you must reproduce a legacy LiDAR workflow that specified it.
 
+<svg viewBox="0 0 860 400" role="img" aria-labelledby="smr-t smr-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="smr-t">How the SMRF ground filter separates ground from everything else</title>
+  <desc id="smr-d">A terrain cross-section with a building, a hedge and a sloping field. A morphological opening with a given window is applied to the point cloud, producing a smoothed provisional ground surface drawn beneath the points. Points lying above that surface by more than the scalar threshold are classified as non-ground and shown in one colour; points within the threshold are classified ground and shown in another. Two parameters are annotated on the geometry: the window size, which must exceed the widest non-ground object, and the slope allowance, which must exceed the steepest genuine terrain slope or real ground is rejected.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="400" fill="var(--surface)"/>
+  <path d="M60,300 C220,290 340,278 500,264 C620,254 720,250 800,248" fill="none" stroke="var(--border-strong)" stroke-width="2" stroke-dasharray="7 4"/>
+  <text x="150" y="326" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--text-soft)">provisional ground after opening</text>
+  <g fill="var(--accent-green)">
+    <circle cx="80" cy="298" r="3.4"/><circle cx="120" cy="296" r="3.4"/><circle cx="160" cy="294" r="3.4"/><circle cx="200" cy="291" r="3.4"/>
+    <circle cx="240" cy="288" r="3.4"/><circle cx="280" cy="285" r="3.4"/><circle cx="440" cy="270" r="3.4"/><circle cx="480" cy="266" r="3.4"/>
+    <circle cx="640" cy="252" r="3.4"/><circle cx="680" cy="250" r="3.4"/><circle cx="720" cy="249" r="3.4"/><circle cx="760" cy="248" r="3.4"/>
+  </g>
+  <g fill="var(--accent-red)">
+    <circle cx="320" cy="180" r="3.4"/><circle cx="352" cy="180" r="3.4"/><circle cx="384" cy="180" r="3.4"/><circle cx="416" cy="180" r="3.4"/>
+    <circle cx="320" cy="212" r="3.4"/><circle cx="416" cy="212" r="3.4"/>
+    <circle cx="530" cy="222" r="3.4"/><circle cx="556" cy="214" r="3.4"/><circle cx="582" cy="220" r="3.4"/><circle cx="600" cy="228" r="3.4"/>
+  </g>
+  <path d="M316,180 H420 V276" fill="none" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <path d="M316,180 V276" fill="none" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <g stroke="var(--accent-gold)" stroke-width="1.8">
+    <line x1="316" y1="330" x2="420" y2="330"/>
+    <line x1="316" y1="322" x2="316" y2="338"/>
+    <line x1="420" y1="322" x2="420" y2="338"/>
+  </g>
+  <text x="368" y="356" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--accent-gold)">window must exceed the widest object</text>
+  <g stroke="var(--primary)" stroke-width="1.8">
+    <line x1="760" y1="248" x2="760" y2="220"/>
+    <line x1="752" y1="220" x2="768" y2="220"/>
+  </g>
+  <text x="760" y="206" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--primary-700)">scalar threshold</text>
+  <text x="430" y="60" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">green = classified ground · red = classified non-ground</text>
+  <text x="430" y="84" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">A slope allowance below the terrain's true steepest slope rejects real ground and carves a trench into the DTM.</text>
+</svg>
+
+*Figure 2 — Both SMRF parameters are measured against the site, not chosen from a table: the window against the widest building, the slope against the steepest natural gradient.*
+
 ## Step 4: Rasterize with writers.gdal
 
 `writers.gdal` is where points become pixels, and its three decisive knobs are `resolution`, `radius`, and `output_type`. `resolution` sets the ground sample distance of the output grid in the cloud's horizontal units. `radius` is the distance from a cell centre within which points are gathered to compute that cell's value; too small and cells go NoData, too large and detail smears across the grid. `output_type` selects the per-cell aggregate. For a DSM you want `max` (the true top surface) or `idw` if you prefer a smoother canopy; for a DTM you want `idw` over the sparse ground points. The inverse-distance weight applied by `idw` for a cell with contributing points at distances $d_i$ is
@@ -188,6 +224,53 @@ Prefer `filters.smrf` over `filters.pmf` for drone photogrammetry clouds: SMRF h
 $$w_i = \frac{d_i^{-p}}{\sum_j d_j^{-p}}, \qquad z_{\text{cell}} = \sum_i w_i\, z_i$$
 
 with power $p = 2$ by default, so nearer points dominate. Choosing the cell size is a coverage calculation: for a cloud spanning $X$ metres with $N$ ground points, a resolution finer than roughly $\sqrt{X^2 / N}$ guarantees empty cells and a hole-riddled raster, so match `resolution` to the actual point density rather than to the client's wish list. You can request multiple aggregates at once by passing `output_type` as an array (`["min", "max", "mean", "idw"]`), which writes a multi-band raster — useful when you want to inspect `max` and `idw` side by side before committing to one.
+
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="gres-t gres-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="gres-t">Choosing the raster cell size from the actual point density</title>
+  <desc id="gres-d">Three grids drawn over the same patch of point cloud. In the first, the cell is much larger than the mean point spacing, so every cell has many points, the surface is smooth and detail has been averaged away. In the second, the cell is close to the mean spacing, so nearly every cell has at least one point and detail is preserved without holes. In the third, the cell is smaller than the mean spacing, so a checkerboard of cells contains no points at all and the output is riddled with NoData that must then be filled. A rule of thumb is given: set the cell size to roughly one and a half times the mean point spacing.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <text x="150" y="46" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-gold)">cell ≫ spacing</text>
+  <path d="M40,62 H260 V240 H40 Z" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <g stroke="var(--border-strong)" stroke-width="1"><line x1="150" y1="62" x2="150" y2="240"/><line x1="40" y1="151" x2="260" y2="151"/></g>
+  <g fill="var(--primary)">
+    <circle cx="70" cy="88" r="2.6"/><circle cx="100" cy="104" r="2.6"/><circle cx="128" cy="86" r="2.6"/><circle cx="82" cy="126" r="2.6"/><circle cx="118" cy="132" r="2.6"/>
+    <circle cx="180" cy="92" r="2.6"/><circle cx="216" cy="112" r="2.6"/><circle cx="236" cy="88" r="2.6"/><circle cx="196" cy="130" r="2.6"/>
+    <circle cx="76" cy="180" r="2.6"/><circle cx="112" cy="200" r="2.6"/><circle cx="132" cy="176" r="2.6"/><circle cx="92" cy="220" r="2.6"/>
+    <circle cx="186" cy="184" r="2.6"/><circle cx="222" cy="204" r="2.6"/><circle cx="240" cy="180" r="2.6"/><circle cx="200" cy="222" r="2.6"/>
+  </g>
+  <text x="150" y="266" text-anchor="middle" font-size="11.5" fill="var(--text)">no holes, no detail</text>
+  <text x="430" y="46" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-green)">cell ≈ 1.5 × spacing</text>
+  <path d="M320,62 H540 V240 H320 Z" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <g stroke="var(--border-strong)" stroke-width="1">
+    <line x1="375" y1="62" x2="375" y2="240"/><line x1="430" y1="62" x2="430" y2="240"/><line x1="485" y1="62" x2="485" y2="240"/>
+    <line x1="320" y1="106" x2="540" y2="106"/><line x1="320" y1="151" x2="540" y2="151"/><line x1="320" y1="196" x2="540" y2="196"/>
+  </g>
+  <g fill="var(--primary)">
+    <circle cx="346" cy="84" r="2.6"/><circle cx="402" cy="90" r="2.6"/><circle cx="456" cy="82" r="2.6"/><circle cx="512" cy="92" r="2.6"/>
+    <circle cx="350" cy="128" r="2.6"/><circle cx="404" cy="132" r="2.6"/><circle cx="460" cy="124" r="2.6"/><circle cx="514" cy="134" r="2.6"/>
+    <circle cx="344" cy="172" r="2.6"/><circle cx="400" cy="176" r="2.6"/><circle cx="458" cy="170" r="2.6"/><circle cx="510" cy="178" r="2.6"/>
+    <circle cx="348" cy="218" r="2.6"/><circle cx="406" cy="220" r="2.6"/><circle cx="462" cy="214" r="2.6"/><circle cx="516" cy="222" r="2.6"/>
+  </g>
+  <text x="430" y="266" text-anchor="middle" font-size="11.5" fill="var(--text)">detail preserved, cells filled</text>
+  <text x="710" y="46" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-red)">cell &lt; spacing</text>
+  <path d="M600,62 H820 V240 H600 Z" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <g stroke="var(--border-strong)" stroke-width="1">
+    <line x1="637" y1="62" x2="637" y2="240"/><line x1="674" y1="62" x2="674" y2="240"/><line x1="710" y1="62" x2="710" y2="240"/>
+    <line x1="747" y1="62" x2="747" y2="240"/><line x1="784" y1="62" x2="784" y2="240"/>
+    <line x1="600" y1="92" x2="820" y2="92"/><line x1="600" y1="122" x2="820" y2="122"/><line x1="600" y1="151" x2="820" y2="151"/>
+    <line x1="600" y1="181" x2="820" y2="181"/><line x1="600" y1="211" x2="820" y2="211"/>
+  </g>
+  <g fill="var(--primary)">
+    <circle cx="618" cy="78" r="2.6"/><circle cx="692" cy="80" r="2.6"/><circle cx="766" cy="76" r="2.6"/>
+    <circle cx="654" cy="136" r="2.6"/><circle cx="730" cy="138" r="2.6"/><circle cx="800" cy="134" r="2.6"/>
+    <circle cx="620" cy="196" r="2.6"/><circle cx="694" cy="198" r="2.6"/><circle cx="768" cy="194" r="2.6"/>
+  </g>
+  <text x="710" y="266" text-anchor="middle" font-size="11.5" fill="var(--accent-red)">most cells empty → NoData everywhere</text>
+  <text x="430" y="316" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">Compute the mean spacing from the cloud, then set the resolution — do not pick a round number first.</text>
+  <text x="430" y="342" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">A DEM at a finer resolution than the data supports is not more detailed; it is the same data with holes punched into it.</text>
+</svg>
+
+*Figure 3 — Void-filling is usually treated as a repair step. Most of the voids it repairs were created a stage earlier by choosing a cell size the point density could never fill.*
 
 ## Step 5: Verify CRS, resolution, and NoData coverage with rasterio
 

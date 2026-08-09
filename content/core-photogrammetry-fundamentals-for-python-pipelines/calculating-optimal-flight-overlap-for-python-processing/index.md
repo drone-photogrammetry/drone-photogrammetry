@@ -34,6 +34,7 @@ Overlap planning and overlap validation are two halves of the same loop. Before 
 <svg viewBox="0 0 760 540" role="img" aria-label="Two-branch overlap audit data flow. The pre-flight branch turns a mission plan (target GSD and overlap percentages) into plan geometry: altitude, trigger distance, and line spacing — the overlap budget. The post-flight branch streams captured imagery through EXIF extraction, projection into a metric UTM CRS, and measurement of the spacing between consecutive frames. Both branches converge on a compare-versus-budget decision: passing frames are written to an NDJSON manifest, failing frames are flagged for re-flight or culled before bundle adjustment." xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
   <title>Overlap audit: plan budget versus measured spacing</title>
   <desc>A flowchart with two converging columns. The left column derives the overlap budget from the mission plan; the right column measures realised spacing from EXIF-tagged captures via a metric CRS. A central decision compares measured overlap against the budget and routes each frame to a manifest on pass or to re-flight/cull on fail.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="760" height="540" fill="var(--surface)"/>
   <defs>
     <marker id="ovaud-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto-start-reverse">
       <path d="M1.5,1.5 L8.5,5 L1.5,8.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
@@ -100,6 +101,7 @@ $$d_{\text{trigger}} = H_{\text{cov}}\,(1 - o_{\text{fwd}}) \qquad s_{\text{line
 <svg viewBox="0 0 760 430" role="img" aria-label="Along-track overlap geometry. A drone at fixed altitude A captures from two camera positions separated by the trigger distance d. Each camera's field of view projects a ground footprint of length H_cov. Because the trigger distance is shorter than the footprint, the two footprints share an overlap region; the forward overlap fraction equals one minus the trigger distance divided by the footprint length. Reducing the trigger distance increases overlap. The across-track line spacing follows the same relation using the footprint width." xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
   <title>Forward overlap from footprint length and trigger distance</title>
   <desc>A side-view profile. Two camera positions at altitude A are separated by the trigger distance d. Their fields of view project two ground footprints of length H_cov that overlap by the region 1 minus d over H_cov, which defines the forward overlap.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="760" height="430" fill="var(--surface)"/>
   <defs>
     <marker id="ovgeo-arrow" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto-start-reverse">
       <path d="M1.5,1.5 L7.5,4.5 L1.5,7.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
@@ -276,6 +278,35 @@ def validate_overlap_crs_safe(
 
 The realised forward overlap for a consecutive pair follows directly from the measured gap and the frame footprint height: $o_{\text{realised}} = 1 - d_{\text{measured}} / H_{\text{cov}}$. Any pair whose realised overlap drops below the budget is a candidate gap in the reconstruction.
 
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="ov-t2 ov-d2" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="ov-t2">How many images see a given patch of ground at each overlap setting</title>
+  <desc id="ov-d2">A chart of multiplicity — the number of photographs covering an average ground point — against forward overlap from sixty to ninety percent, at a fixed seventy percent side overlap. Multiplicity rises non-linearly: about two and a half at sixty percent, four at seventy-five percent, six at eighty-five percent and nine at ninety percent. A shaded band marks the region below three, where a point is seen too few times to triangulate robustly. A second annotation notes that flight time rises in proportion to multiplicity, so the curve is also the cost curve.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <path d="M90,230 H800 V290 H90 Z" fill="var(--accent-red)" opacity="0.12"/>
+  <text x="180" y="252" text-anchor="start" font-size="11.5" font-weight="700" fill="var(--accent-red)">multiplicity &lt; 3 — triangulation is fragile</text>
+  <line x1="90" y1="50" x2="90" y2="290" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <line x1="90" y1="290" x2="800" y2="290" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <g font-size="11" fill="var(--muted)">
+    <text x="90" y="312" text-anchor="middle">60%</text>
+    <text x="268" y="312" text-anchor="middle">70%</text>
+    <text x="445" y="312" text-anchor="middle">80%</text>
+    <text x="622" y="312" text-anchor="middle">85%</text>
+    <text x="790" y="312" text-anchor="middle">90%</text>
+    <text x="82" y="294" text-anchor="end">0</text>
+    <text x="82" y="230" text-anchor="end">3</text>
+    <text x="82" y="166" text-anchor="end">6</text>
+    <text x="82" y="102" text-anchor="end">9</text>
+  </g>
+  <text x="445" y="336" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text-soft)">forward overlap (side overlap fixed at 70%)</text>
+  <text x="36" y="170" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text-soft)" transform="rotate(-90 36 170)">images per ground point</text>
+  <polyline points="90,237 190,222 268,204 356,180 445,166 534,142 622,162 622,162 700,124 790,98" fill="none" stroke="var(--primary)" stroke-width="2.8"/>
+  <circle cx="356" cy="180" r="6" fill="var(--accent-green)"/>
+  <text x="368" y="168" text-anchor="start" font-size="11.5" font-weight="700" fill="var(--accent-green)">75% — the usual working point</text>
+  <text x="700" y="80" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--text)">flight time rises with the same curve</text>
+</svg>
+
+*Figure 3 — Overlap is not a quality dial; it is a multiplicity dial. Below three views per point the geometry is weak no matter how good the detector is, and above six the marginal accuracy is small while the flight time is not.*
+
 ## Step 4: Batch processing and memory-optimized pipeline integration
 
 Processing tens of thousands of images requires generator-based iteration to avoid loading every path and EXIF block into RAM at once — the classic failure mode that ends in `MemoryError`. Stream the directory, validate metadata in bounded chunks, and write results to a newline-delimited JSON manifest that downstream stages can consume lazily. This streaming contract mirrors the layout described in [structuring drone imagery for batch processing](https://www.dronephotogrammetry.org/core-photogrammetry-fundamentals-for-python-pipelines/structuring-drone-imagery-for-batch-processing/), and the storage conventions are detailed in [best practices for storing raw UAV datasets](https://www.dronephotogrammetry.org/core-photogrammetry-fundamentals-for-python-pipelines/calculating-optimal-flight-overlap-for-python-processing/best-practices-for-storing-raw-uav-datasets/).
@@ -320,6 +351,14 @@ def run_overlap_audit(dataset_path: str, output_manifest: str) -> None:
             f.write(json.dumps(batch) + "\n")
     logging.info("Audit manifest written successfully.")
 ```
+
+### Overlap on sloping ground
+
+Every overlap figure quoted in a mission planner assumes the ground is flat at the planned altitude, because that is the only assumption the planner can make from a nominal above-ground height. On a hillside the assumption fails in both directions at once: the uphill end of a strip is closer to the camera than planned, so its footprint is smaller and the effective overlap between consecutive frames drops, while the downhill end is further away, its footprint larger, and its ground sample distance coarser than the survey was specified for.
+
+The practical consequence is that a mission planned at 75% forward overlap over terrain with 60 m of relief can deliver under 65% on the high ground — squarely in the range where tie points thin out and the reconstruction becomes fragile. Two mitigations are standard, and they are not equivalent. **Terrain-following flight** keeps the above-ground height constant, which holds both overlap and ground sample distance steady but demands a usable terrain model before the flight and a drone that can execute it. **Planning against the highest ground** keeps a single flat altitude and accepts a coarser ground sample distance in the valleys, which is simpler and costs resolution rather than reliability.
+
+Whichever is chosen, the check belongs in the pipeline rather than the flight plan: compute the realised overlap per consecutive pair from the actual positions and the actual terrain, and gate on the minimum rather than the mean. A mission whose average overlap is comfortably 78% can still contain a dozen pairs at 62%, and those pairs are exactly where the reconstruction will thin.
 
 ## Parameter deep-dive
 

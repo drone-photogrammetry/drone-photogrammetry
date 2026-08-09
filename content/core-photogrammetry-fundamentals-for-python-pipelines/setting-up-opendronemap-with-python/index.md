@@ -1,3 +1,13 @@
+---
+title: "Setting Up OpenDroneMap with Python"
+description: "Provision the ODM Docker runtime, validate the input set, build a memory-aware invocation, enforce the output CRS, and assemble a resumable production pipeline."
+slug: setting-up-opendronemap-with-python
+type: topic
+breadcrumb: "OpenDroneMap Setup"
+datePublished: 2026-05-30
+dateModified: 2026-08-09
+---
+
 # Setting Up OpenDroneMap with Python
 
 When a drone mapping operation outgrows the OpenDroneMap (ODM) desktop GUI, the bottleneck is no longer the reconstruction algorithm — it is the orchestration around it. A scripted ODM run has to provision a container, gate the input set on metadata quality, cap memory so dense matching cannot trigger the kernel OOM killer, pin an explicit coordinate reference system, and recover cleanly when a 12-hour job dies on its last stage. This page shows UAV operators, surveying technicians, and Python GIS developers how to wrap ODM in a deterministic, resumable Python pipeline that produces survey-grade orthomosaics, DSMs, and point clouds without manual babysitting. This is the reconstruction-engine stage of [core photogrammetry fundamentals for Python pipelines](https://www.dronephotogrammetry.org/core-photogrammetry-fundamentals-for-python-pipelines/), where ODM is treated as one auditable step in a larger automated run rather than an interactive application.
@@ -28,6 +38,7 @@ Two upstream stages feed this one. The directory conventions from [structuring d
 <svg viewBox="0 0 760 678" role="img" aria-label="Scripted OpenDroneMap pipeline data flow. Raw drone images on disk pass into an EXIF/GPS gate that validates metadata and standardizes the set to uncompressed TIFF. A decision gate then asks whether flight overlap is sufficient: insufficient blocks are rejected and the run aborts; sufficient blocks pass to a memory-aware docker run or pyodm submission. If that container is killed by the OOM killer (exit 137) or the subprocess timeout, the run loops through a retry stage that injects conservative flags such as --split and low feature quality before re-entering the container. A successful run emits ODM outputs — orthophoto.tif, dsm.tif and the dense point cloud — which flow into the CRS audit validate_and_assign_crs(), producing a certified deliverable." xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
   <title>Scripted OpenDroneMap pipeline: gates, the reconstruction container, and the retry loop</title>
   <desc>A top-down flowchart. Drone images are validated and standardized, gated on flight overlap, reconstructed in a memory-capped ODM container whose OOM or timeout failures are routed through a conservative-flag retry loop, and finally audited for a consistent coordinate reference system before delivery.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="760" height="678" fill="var(--surface)"/>
   <defs>
     <marker id="odm-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto-start-reverse">
       <path d="M1.5,1.5 L8.5,5 L1.5,8.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
@@ -167,6 +178,48 @@ def validate_and_standardize_images(input_dir: Path, output_dir: Path,
     return valid
 ```
 
+<svg viewBox="0 0 860 400" role="img" aria-labelledby="mnt-t mnt-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="mnt-t">How the container sees the project directory</title>
+  <desc id="mnt-d">A diagram of the bind mount between host and container. On the host, a project directory holds an images subdirectory and, after the run, an odm_orthophoto subdirectory. That directory is mounted into the container at a fixed path, and ODM is told the project path relative to that mount, not the host path. Three common mistakes are annotated: passing the host path to the container, which makes the images invisible; omitting the images subdirectory, which ODM requires by exact name; and writing outputs as root, which leaves files the host user cannot delete.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="400" fill="var(--surface)"/>
+  <defs>
+    <marker id="mn-a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
+  </defs>
+  <text x="200" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--primary-700)">host filesystem</text>
+  <rect x="50" y="58" width="300" height="150" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="200" y="86" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">/srv/surveys/site-42/</text>
+  <text x="200" y="114" text-anchor="middle" font-size="11.5" fill="var(--text)">images/          ← exact name, required</text>
+  <text x="200" y="138" text-anchor="middle" font-size="11.5" fill="var(--text)">gcp_list.txt</text>
+  <text x="200" y="162" text-anchor="middle" font-size="11.5" fill="var(--text)">odm_orthophoto/   ← written by the run</text>
+  <text x="200" y="188" text-anchor="middle" font-size="11" fill="var(--muted)">owned by the invoking user</text>
+  <line x1="356" y1="130" x2="470" y2="130" stroke="currentColor" stroke-width="1.8" marker-end="url(#mn-a)"/>
+  <text x="413" y="118" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--text-soft)">bind mount</text>
+  <text x="600" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--accent-violet)">container</text>
+  <rect x="474" y="58" width="300" height="150" rx="9" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.6"/>
+  <text x="624" y="86" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">/datasets/site-42/</text>
+  <text x="624" y="114" text-anchor="middle" font-size="11.5" fill="var(--text)">the only path ODM ever sees</text>
+  <text x="624" y="142" text-anchor="middle" font-size="11.5" fill="var(--text)">--project-path /datasets</text>
+  <text x="624" y="170" text-anchor="middle" font-size="11.5" fill="var(--text)">plus the dataset name</text>
+  <text x="624" y="192" text-anchor="middle" font-size="11" fill="var(--muted)">runs as uid 0 unless told otherwise</text>
+  <rect x="50" y="248" width="230" height="112" rx="9" fill="var(--surface)" stroke="var(--accent-red)" stroke-width="1.6"/>
+  <text x="165" y="276" text-anchor="middle" font-size="12" font-weight="700" fill="var(--accent-red)">host path passed in</text>
+  <text x="165" y="300" text-anchor="middle" font-size="11.5" fill="var(--text)">container sees nothing;</text>
+  <text x="165" y="320" text-anchor="middle" font-size="11.5" fill="var(--text)">ODM reports "no images",</text>
+  <text x="165" y="340" text-anchor="middle" font-size="11.5" fill="var(--text)">not "no such path"</text>
+  <rect x="300" y="248" width="230" height="112" rx="9" fill="var(--surface)" stroke="var(--accent-red)" stroke-width="1.6"/>
+  <text x="415" y="276" text-anchor="middle" font-size="12" font-weight="700" fill="var(--accent-red)">images/ misnamed</text>
+  <text x="415" y="300" text-anchor="middle" font-size="11.5" fill="var(--text)">"imgs", "IMAGES" and</text>
+  <text x="415" y="320" text-anchor="middle" font-size="11.5" fill="var(--text)">"photos" all fail the same</text>
+  <text x="415" y="340" text-anchor="middle" font-size="11.5" fill="var(--text)">way — silently, as empty</text>
+  <rect x="550" y="248" width="230" height="112" rx="9" fill="var(--surface)" stroke="var(--accent-gold)" stroke-width="1.6"/>
+  <text x="665" y="276" text-anchor="middle" font-size="12" font-weight="700" fill="var(--accent-gold)">outputs owned by root</text>
+  <text x="665" y="300" text-anchor="middle" font-size="11.5" fill="var(--text)">the next run cannot clean</text>
+  <text x="665" y="320" text-anchor="middle" font-size="11.5" fill="var(--text)">them; pass --user with the</text>
+  <text x="665" y="340" text-anchor="middle" font-size="11.5" fill="var(--text)">host uid and gid</text>
+</svg>
+
+*Figure 2 — Almost every "ODM found no images" report is this diagram. The container has its own filesystem namespace, so the path the orchestrator knows and the path ODM needs are never the same string.*
+
 ## 3. Build a memory-aware ODM invocation
 
 The single most common cause of a failed unattended run is an out-of-memory kill during dense matching or meshing. A robust wrapper reads the live RAM budget and injects conservative flags — submodel splitting, lower feature quality — before the container ever starts, rather than discovering the limit by crashing. Always set `--memory` and `--memory-swap` to the same value so the container cannot lean on swap, which turns an OOM crash into hours of thrashing.
@@ -274,6 +327,49 @@ def validate_and_assign_crs(geo_tiff: Path, target_epsg: int = 32610) -> Path:
         ds = None  # release the file descriptor even if Warp raises
 ```
 
+<svg viewBox="0 0 860 400" role="img" aria-labelledby="stg-t stg-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="stg-t">ODM stages, their outputs, and where a resumable run picks up</title>
+  <desc id="stg-d">A vertical pipeline of six ODM stages: dataset load, structure from motion, multi-view stereo, meshing and texturing, georeferencing, and orthophoto and DEM generation. Beside each stage is the directory it writes, which is also the marker a resumable runner checks for. To the right, a rerun-from marker shows that supplying the appropriate stage name skips everything already complete, so a failure in the last stage costs minutes rather than a full re-run. A note warns that changing an option that affects an earlier stage invalidates the later markers, and the runner must then be told to start earlier.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="400" fill="var(--surface)"/>
+  <defs>
+    <marker id="st-a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
+  </defs>
+  <g>
+    <rect x="60" y="42" width="250" height="46" rx="8" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+    <text x="185" y="70" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">dataset</text>
+    <rect x="60" y="98" width="250" height="46" rx="8" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+    <text x="185" y="126" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">opensfm</text>
+    <rect x="60" y="154" width="250" height="46" rx="8" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+    <text x="185" y="182" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">openmvs</text>
+    <rect x="60" y="210" width="250" height="46" rx="8" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+    <text x="185" y="238" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">mvs_texturing</text>
+    <rect x="60" y="266" width="250" height="46" rx="8" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+    <text x="185" y="294" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">georeferencing</text>
+    <rect x="60" y="322" width="250" height="46" rx="8" fill="var(--primary-050)" stroke="var(--accent-green)" stroke-width="1.6"/>
+    <text x="185" y="350" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">odm_orthophoto</text>
+  </g>
+  <g stroke="currentColor" stroke-width="1.5" marker-end="url(#st-a)">
+    <line x1="185" y1="88" x2="185" y2="94"/>
+    <line x1="185" y1="144" x2="185" y2="150"/>
+    <line x1="185" y1="200" x2="185" y2="206"/>
+    <line x1="185" y1="256" x2="185" y2="262"/>
+    <line x1="185" y1="312" x2="185" y2="318"/>
+  </g>
+  <g font-size="11.5" fill="var(--text)">
+    <text x="340" y="70" text-anchor="start">writes images.json — the resume marker</text>
+    <text x="340" y="126" text-anchor="start">writes reconstruction.json</text>
+    <text x="340" y="182" text-anchor="start">writes the dense point cloud</text>
+    <text x="340" y="238" text-anchor="start">writes the textured mesh</text>
+    <text x="340" y="294" text-anchor="start">writes the georeferenced model</text>
+    <text x="340" y="350" text-anchor="start">writes the orthophoto and DEM</text>
+  </g>
+  <path d="M700,60 V344" fill="none" stroke="var(--primary)" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="756" y="200" text-anchor="middle" font-size="12" font-weight="700" fill="var(--primary-700)" transform="rotate(90 756 200)">--rerun-from &lt;stage&gt;</text>
+  <text x="430" y="392" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Changing an option that affects an earlier stage invalidates every marker after it — resume from that stage, not from the failure.</text>
+</svg>
+
+*Figure 3 — Each stage leaves a directory behind, and that directory is what makes a run resumable. A failure in the final stage should never cost the reconstruction that preceded it.*
+
 ## 5. Assemble a resumable production pipeline
 
 A production run chains the gates above into discrete, checkpointed stages so a failure on stage four does not force a re-run of stages one through three. Record a completion marker per stage, add bounded retries for the transient parts (a NodeODM submission can fail on a busy server), and only promote outputs once the CRS audit passes.
@@ -311,6 +407,14 @@ def run_pipeline(project_dir: Path, target_epsg: int = 32610) -> None:
     validate_and_assign_crs(ortho, target_epsg)
     logging.info("Pipeline complete for %s", project_dir)
 ```
+
+### Reading progress without parsing the log
+
+ODM's console output is designed for a human watching a terminal, and building an orchestrator around parsing it is a standing source of breakage: the wording changes between releases, stages print at different verbosities, and a partially buffered line can be read mid-write. The stable signal is the filesystem. Each stage writes its outputs into a known directory, so progress can be inferred from what exists rather than from what was printed.
+
+That gives a progress model with two useful properties. It survives a version upgrade, because directory names change far less often than log wording. And it is correct after a restart, because the directories are still there — a log-parsing orchestrator that restarts has no idea how far the previous attempt got, while a filesystem-based one simply re-reads the state.
+
+The one thing the filesystem cannot tell you is whether a stage is *stuck*. For that, watch the modification time of the newest file under the project directory: a stage that has written nothing for substantially longer than its expected duration is either hung or swapping, and both warrant intervention rather than patience.
 
 ## Parameter deep-dive
 

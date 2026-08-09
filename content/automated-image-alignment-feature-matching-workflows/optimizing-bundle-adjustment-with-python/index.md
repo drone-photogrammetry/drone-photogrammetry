@@ -1,3 +1,13 @@
+---
+title: "Optimizing Bundle Adjustment with Python"
+description: "Condition tie points, exploit Jacobian sparsity, choose a robust loss, partition large blocks, and validate residuals before exporting the sparse cloud."
+slug: optimizing-bundle-adjustment-with-python
+type: topic
+breadcrumb: "Bundle Adjustment"
+datePublished: 2026-05-29
+dateModified: 2026-08-09
+---
+
 # Optimizing Bundle Adjustment with Python
 
 Bundle adjustment is the non-linear least-squares core of photogrammetric reconstruction: it simultaneously refines camera extrinsics, intrinsics, and sparse 3D point coordinates so that every tie point reprojects as close as possible to where it was observed. For UAV operators, surveying technicians, and Python GIS developers, the transition from raw flight imagery to a georeferenced sparse cloud hinges on precise parameter control, strict resource enforcement, and stage-specific automation. This guide shows how to script a transparent, reproducible solver pipeline that prioritizes convergence stability, memory boundaries, and survey-grade output — the global-optimization stage of the broader [automated image alignment and feature matching workflows](https://www.dronephotogrammetry.org/automated-image-alignment-feature-matching-workflows/).
@@ -26,6 +36,7 @@ Bundle adjustment never runs in isolation. It consumes conditioned tie points pr
 <svg viewBox="0 0 760 270" role="img" aria-label="Bundle-adjustment data flow. Stage 1 CRS validation and input sanitizing feeds stage 2 tie-point conditioning, which feeds stage 3 the bundle solver. The solver runs a trust-region loop that recomputes residuals and the Jacobian under a Huber loss until convergence, then passes to stage 4 reprojection-error validation by median absolute deviation, and finally stage 5 georeferenced CRS-safe sparse-cloud export. A side branch, memory-bounded tile partitioning, feeds overlapping chunks into the solver." xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:760px;display:block;margin:1.5rem auto;">
   <title>Bundle-adjustment solver pipeline with a trust-region loop and tile-partition branch</title>
   <desc>Five stages run left to right: (1) CRS validation and input sanitizing, (2) tie-point conditioning, (3) the bundle solver, (4) reprojection-error validation using median absolute deviation, and (5) georeferenced, CRS-safe sparse-cloud export. A curved loop above the solver marks the trust-region iterations that recompute residuals and the Jacobian under a Huber loss until the cost converges. Below the solver, a memory-bounded tile-partitioning block feeds overlapping image chunks upward into stage 3 so large survey blocks never need to fit in RAM at once.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="760" height="270" fill="var(--surface)"/>
   <defs>
     <marker id="baflow" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto">
       <path d="M0,0 L0,6 L8,3 z" fill="currentColor"/>
@@ -202,6 +213,42 @@ def extract_and_condition_features(
 
 The inlier list returned here is the raw material for the solver's residual function: each surviving match becomes one observation linking a 3D point to a 2D pixel in a specific camera.
 
+<svg viewBox="0 0 840 400" role="img" aria-labelledby="jac-t jac-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="jac-t">Block sparsity of the bundle-adjustment Jacobian</title>
+  <desc id="jac-d">A schematic of the Jacobian matrix. Rows are reprojection residuals, two per observation. Columns split into a narrow camera-parameter block on the left and a very wide point-parameter block on the right. Within the camera block, only the column group belonging to the camera that saw the point is filled; within the point block, only the three columns of that point are filled. The result is a diagonal-dominant pattern with almost every cell empty, labelled as roughly ninety-nine point nine percent zeros. A note explains that a dense solver would allocate the whole rectangle, which is why the sparse Schur-complement path is not an optimisation but the difference between running and not running.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="840" height="400" fill="var(--surface)"/>
+  <text x="152" y="52" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--primary-700)">camera params</text>
+  <text x="152" y="70" text-anchor="middle" font-size="11" fill="var(--muted)">9 per camera</text>
+  <text x="520" y="52" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-violet)">point params</text>
+  <text x="520" y="70" text-anchor="middle" font-size="11" fill="var(--muted)">3 per 3-D point</text>
+  <text x="42" y="200" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text-soft)" transform="rotate(-90 42 200)">residual rows</text>
+  <!-- matrix frame -->
+  <path d="M76,84 H796 V330 H76 Z" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <line x1="256" y1="84" x2="256" y2="330" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <!-- camera-side blocks -->
+  <g fill="var(--primary)" opacity="0.85">
+    <rect x="84" y="92" width="36" height="30"/>
+    <rect x="120" y="130" width="36" height="30"/>
+    <rect x="84" y="168" width="36" height="30"/>
+    <rect x="192" y="206" width="36" height="30"/>
+    <rect x="156" y="244" width="36" height="30"/>
+    <rect x="192" y="282" width="36" height="30"/>
+  </g>
+  <!-- point-side blocks -->
+  <g fill="var(--accent-violet)" opacity="0.85">
+    <rect x="300" y="92" width="14" height="30"/>
+    <rect x="372" y="130" width="14" height="30"/>
+    <rect x="470" y="168" width="14" height="30"/>
+    <rect x="560" y="206" width="14" height="30"/>
+    <rect x="668" y="244" width="14" height="30"/>
+    <rect x="742" y="282" width="14" height="30"/>
+  </g>
+  <text x="520" y="356" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">≈ 99.9% of the cells are structural zeros</text>
+  <text x="420" y="380" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">A dense solver allocates the whole rectangle; the sparse Schur path touches only the filled blocks.</text>
+</svg>
+
+*Figure 2 — Each observation touches exactly one camera and exactly one point, so the Jacobian is almost entirely empty. Passing that structure to the solver via `jac_sparsity` is what makes a block of a few hundred images solvable at all.*
+
 ## Step 3 — Configure the Solver and Control Convergence
 
 The core routine relies on robust non-linear optimization. Python developers typically interface with `scipy.optimize.least_squares` for prototyping, or compile bindings to Ceres Solver for production throughput. Convergence stability depends on the damping strategy, the loss function, and the iteration cap. Apply a Huber or Cauchy loss to suppress outlier influence and avoid unbounded parameter updates. When you scale the solve across many cores using [parallel processing strategies for alignment](https://www.dronephotogrammetry.org/automated-image-alignment-feature-matching-workflows/parallel-processing-strategies-for-alignment/), decouple Jacobian assembly from the solver step so matrix operations stay thread-safe and residual computation never races.
@@ -296,6 +343,37 @@ def chunked_dataset_iterator(
 ```
 
 The `overlap` parameter is what stitches independently solved tiles back together: shared frames in the buffer zone become the cross-tile observations the global constraint pass uses to remove inter-tile seams.
+
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="rl-t rl-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="rl-t">Reprojection-error distribution under a squared loss and under a robust loss</title>
+  <desc id="rl-d">Two overlaid histograms of reprojection error in pixels. Under a plain squared loss the bulk of observations sits near one pixel but a long tail of mismatched observations extends past six pixels, and the fitted solution has been dragged toward that tail so the peak itself sits higher than it should. Under a soft-L1 robust loss the peak is narrower and closer to zero and the tail is flattened, because outliers past the loss scale contribute a bounded amount instead of a squared one. A vertical line marks the loss scale where the two behaviours diverge.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <line x1="90" y1="50" x2="90" y2="290" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <line x1="90" y1="290" x2="800" y2="290" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <g font-size="11" fill="var(--muted)">
+    <text x="90" y="312" text-anchor="middle">0</text>
+    <text x="208" y="312" text-anchor="middle">1</text>
+    <text x="326" y="312" text-anchor="middle">2</text>
+    <text x="444" y="312" text-anchor="middle">3</text>
+    <text x="562" y="312" text-anchor="middle">4</text>
+    <text x="680" y="312" text-anchor="middle">6</text>
+    <text x="790" y="312" text-anchor="middle">8+</text>
+  </g>
+  <text x="445" y="336" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text-soft)">reprojection error (px)</text>
+  <text x="40" y="170" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text-soft)" transform="rotate(-90 40 170)">observations</text>
+  <!-- loss scale marker -->
+  <line x1="326" y1="60" x2="326" y2="290" stroke="var(--accent-gold)" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="338" y="76" text-anchor="start" font-size="11.5" font-weight="700" fill="var(--accent-gold)">f_scale — where the losses diverge</text>
+  <!-- squared loss -->
+  <polyline points="90,286 149,214 208,150 267,168 326,206 385,232 444,248 503,258 562,264 621,268 680,272 739,276 790,280" fill="none" stroke="var(--accent-red)" stroke-width="2.6"/>
+  <text x="560" y="240" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-red)">squared loss — tail drags the fit</text>
+  <!-- robust loss -->
+  <polyline points="90,288 149,180 208,96 267,142 326,222 385,262 444,278 503,284 562,287 621,288 680,289 739,289 790,290" fill="none" stroke="var(--accent-green)" stroke-width="2.6"/>
+  <text x="235" y="80" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-green)">soft_l1 — bounded influence</text>
+  <text x="445" y="362" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">The robust run is not merely tidier: with the tail bounded, the peak moves toward zero, so every inlier is fitted better.</text>
+</svg>
+
+*Figure 3 — What `loss="soft_l1"` actually changes. A squared loss lets a handful of mismatched observations pull the whole solution, so the visible effect of switching is that the good observations get better, not just that the bad ones get ignored.*
 
 ## Step 5 — Validate Residuals and Export the Sparse Cloud
 

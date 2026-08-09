@@ -10,7 +10,25 @@
   <title>{% if page.url == "/" %}{{ site.name }}{% elif (brandedTitle | length) <= 60 %}{{ brandedTitle }}{% else %}{{ pageTitle }}{% endif %}</title>
   <meta name="description" content="{{ metaDesc }}">
   <link rel="canonical" href="{{ canonical }}">
-  <meta name="theme-color" content="{{ site.themeColor }}">
+  <meta name="theme-color" content="{{ site.themeColor }}" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="{{ site.themeColorDark }}" media="(prefers-color-scheme: dark)">
+
+  <!-- Resolve the colour scheme before first paint: a stored choice wins,
+       otherwise follow the OS. Inline and synchronous on purpose — deferring
+       it would flash the light theme at a dark-mode reader. -->
+  <script>
+    (function () {
+      try {
+        var stored = localStorage.getItem("theme");
+        var theme = (stored === "light" || stored === "dark")
+          ? stored
+          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme", theme);
+      } catch (e) {
+        document.documentElement.setAttribute("data-theme", "light");
+      }
+    })();
+  </script>
   {% if noindex %}<meta name="robots" content="noindex, follow">{% else %}<meta name="robots" content="index, follow, max-image-preview:large">{% endif %}
 
   <!-- Open Graph / Twitter -->
@@ -73,12 +91,6 @@
         </span>
       </a>
 
-      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Toggle navigation">
-        <span class="nav-toggle-bar"></span>
-        <span class="nav-toggle-bar"></span>
-        <span class="nav-toggle-bar"></span>
-      </button>
-
       <nav class="primary-nav" id="primary-nav" aria-label="Primary">
         <ul>
           <li>
@@ -89,7 +101,7 @@
           </li>
           {% for s in sections %}
           <li>
-            <a href="{{ site.url }}{{ s.url }}" class="nav-link{% if page.url.startsWith(s.url) %} is-active{% endif %}"{% if page.url.startsWith(s.url) %} aria-current="page"{% endif %} style="--accent: {{ s.color }}">
+            <a href="{{ site.url }}{{ s.url }}" class="nav-link{% if page.url.startsWith(s.url) %} is-active{% endif %}"{% if page.url.startsWith(s.url) %} aria-current="page"{% endif %} style="--accent-l: {{ s.color }}; --accent-d: {{ s.colorDark }}">
               <span class="nav-icon">{{ s.icon | safe }}</span>
               <span class="nav-text">{{ s.label }}</span>
             </a>
@@ -97,6 +109,17 @@
           {% endfor %}
         </ul>
       </nav>
+
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark theme">
+        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6"/></svg>
+      </button>
+
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Toggle navigation">
+        <span class="nav-toggle-bar"></span>
+        <span class="nav-toggle-bar"></span>
+        <span class="nav-toggle-bar"></span>
+      </button>
     </div>
   </header>
 

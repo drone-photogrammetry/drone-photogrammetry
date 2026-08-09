@@ -18,6 +18,39 @@ The exit code is the number `128 + signal` for killed processes, so `137` is `12
 
 Exit `1` is different. It is ODM's own non-zero return from a stage that failed for a reason the process could name — a genuinely broken input, an alignment stage that produced no reconstruction, or a resource exhaustion that raised a Python exception rather than triggering the kernel killer (disk-space exhaustion on the scratch volume is a common one). The trap is treating a `1` as an OOM and throwing more memory at it, which changes nothing because memory was never the constraint. The fix always starts with reading the code correctly, then the log tail, and only then tuning.
 
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="ec-t ec-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="ec-t">Reading exit codes 1 and 137 apart</title>
+  <desc id="ec-d">Two diagnostic paths from a failed container. Exit code 137 is decoded as 128 plus signal 9, meaning the process was killed rather than having failed; the log ends mid-stage with no traceback, and the cause is the container or host memory limit. Exit code 1 means the process ran to completion and reported an error itself; the log ends with a Python traceback or an ODM error line, and the cause is in the inputs or the options. Each path lists the first artefact to inspect, which differs: kernel and container memory events for 137, the tail of the ODM log for 1.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <defs>
+    <marker id="ec-a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
+  </defs>
+  <rect x="310" y="34" width="240" height="60" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="430" y="60" text-anchor="middle" font-size="13" font-weight="700" fill="var(--text)">container exits non-zero</text>
+  <text x="430" y="82" text-anchor="middle" font-size="11.5" fill="var(--text)">read the code before the log</text>
+  <line x1="380" y1="94" x2="240" y2="128" stroke="currentColor" stroke-width="1.6" marker-end="url(#ec-a)"/>
+  <line x1="480" y1="94" x2="620" y2="128" stroke="currentColor" stroke-width="1.6" marker-end="url(#ec-a)"/>
+  <rect x="60" y="132" width="330" height="190" rx="10" fill="var(--surface)" stroke="var(--accent-red)" stroke-width="1.7"/>
+  <text x="225" y="162" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--accent-red)">137 = 128 + 9</text>
+  <text x="225" y="188" text-anchor="middle" font-size="11.5" fill="var(--text)">the process was killed, not failed</text>
+  <text x="225" y="212" text-anchor="middle" font-size="11.5" fill="var(--text)">log stops mid-stage, no traceback</text>
+  <text x="225" y="236" text-anchor="middle" font-size="11.5" fill="var(--text)">nothing in ODM's own output</text>
+  <text x="225" y="266" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">look at: docker inspect OOMKilled,</text>
+  <text x="225" y="288" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">cgroup memory events, dmesg</text>
+  <text x="225" y="310" text-anchor="middle" font-size="11" fill="var(--muted)">fix by shrinking the work, not the options</text>
+  <rect x="470" y="132" width="330" height="190" rx="10" fill="var(--surface)" stroke="var(--accent-gold)" stroke-width="1.7"/>
+  <text x="635" y="162" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--accent-gold)">1 = ODM reported it</text>
+  <text x="635" y="188" text-anchor="middle" font-size="11.5" fill="var(--text)">the process finished and complained</text>
+  <text x="635" y="212" text-anchor="middle" font-size="11.5" fill="var(--text)">log ends with a traceback or error</text>
+  <text x="635" y="236" text-anchor="middle" font-size="11.5" fill="var(--text)">the message names the stage</text>
+  <text x="635" y="266" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">look at: the last 40 lines of the ODM</text>
+  <text x="635" y="288" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">log, then the inputs it names</text>
+  <text x="635" y="310" text-anchor="middle" font-size="11" fill="var(--muted)">fix by changing inputs or options</text>
+  <text x="430" y="356" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Treating them as one failure is why "ODM crashed" investigations start in the wrong place half the time.</text>
+</svg>
+
+*Figure 1 — The exit code answers a question the log cannot: whether the process failed or was killed. Those two have disjoint causes and disjoint fixes, and the code is available before any log is read.*
+
 ## Minimal reproducible solution
 
 The wrapper below runs ODM, classifies the exit code deterministically, and — for a `137` — re-runs once with memory-bounding flags derived from the live RAM budget instead of guessing. It sets `--memory` and `--memory-swap` to the same value so an over-budget run fails fast rather than thrashing on swap for hours, which is what turns an OOM into a wall-clock catastrophe.
@@ -69,6 +102,26 @@ def run_odm(datasets: Path, project: str, timeout_s: int = 86_400) -> Path:
 
 The design choice that matters is the branch on `proc.returncode`: only a `137` triggers the memory-bounded retry, while a `1` raises immediately with the log tail so you diagnose the real fault instead of wasting a second run. The conservative flag set lowers `--pc-quality` (the single biggest densification RAM driver), caps `--max-concurrency` so fewer worker threads hold depth maps at once, and enables `--split` so no submodel is large enough to breach the cap. When even the conservative pass is OOM-killed, the block itself is too big for the machine and must be split geographically — the same submodel strategy detailed in [setting up OpenDroneMap with Python](https://www.dronephotogrammetry.org/core-photogrammetry-fundamentals-for-python-pipelines/setting-up-opendronemap-with-python/).
 
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="lim-t lim-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="lim-t">Three memory limits that can each end the run</title>
+  <desc id="lim-d">Three nested boundaries drawn as concentric regions. The outermost is physical host memory plus swap. Inside it sits the container memory limit set by the runtime, which is often much smaller and defaults to unlimited on some hosts and to a modest figure on others. Inside that sits the shared-memory device, which defaults to sixty-four megabytes and is what several ODM stages use for inter-process buffers. A marker shows the run's actual peak crossing the shared-memory boundary first, which produces a kill that looks nothing like a memory problem because the host still has free RAM.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <path d="M60,40 H800 V330 H60 Z" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.6"/>
+  <text x="430" y="66" text-anchor="middle" font-size="13" font-weight="700" fill="var(--text)">host physical memory + swap</text>
+  <path d="M140,90 H720 V300 H140 Z" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.7"/>
+  <text x="430" y="116" text-anchor="middle" font-size="13" font-weight="700" fill="var(--primary-700)">container memory limit (--memory)</text>
+  <text x="430" y="138" text-anchor="middle" font-size="11.5" fill="var(--text)">unlimited on some hosts, a few GB on others — check, never assume</text>
+  <path d="M250,164 H610 V266 H250 Z" fill="var(--surface)" stroke="var(--accent-gold)" stroke-width="1.7"/>
+  <text x="430" y="192" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-gold)">/dev/shm — default 64 MB</text>
+  <text x="430" y="216" text-anchor="middle" font-size="11.5" fill="var(--text)">used for inter-process buffers by several stages</text>
+  <text x="430" y="238" text-anchor="middle" font-size="11.5" fill="var(--text)">raise it with --shm-size, or stages die with RAM to spare</text>
+  <circle cx="430" cy="290" r="7" fill="var(--accent-red)"/>
+  <text x="430" y="322" text-anchor="middle" font-size="12" font-weight="700" fill="var(--accent-red)">peak usage crosses the innermost boundary first</text>
+  <text x="430" y="360" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">The host reports plenty of free memory throughout, which is exactly why this failure is usually misdiagnosed.</text>
+</svg>
+
+*Figure 2 — "The machine has 64 GB free" is compatible with all three of these limits being exceeded. Each boundary is set in a different place, and only the innermost one is invisible to every host-level monitor.*
+
 ## Edge-case matrix
 
 The exit code, read together with the stage that failed, points at the correct lever. Confusing `137`, `1`, and `139` is the most common reason a fix does nothing.
@@ -81,6 +134,44 @@ The exit code, read together with the stage that failed, points at the correct l
 | `143` (SIGTERM) | mistaken for a crash | Graceful stop (timeout/`docker stop`); raise `timeout_s` if legitimate |
 | OOM only at meshing, not densify | lowering `--feature-quality` alone fails | Lower `--pc-quality` and split — meshing scales with cloud size |
 | Swap thrash, no kill for hours | job "hangs" instead of failing fast | Set `--memory-swap` equal to `--memory` so it fails immediately |
+
+<svg viewBox="0 0 860 340" role="img" aria-labelledby="shr-t shr-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="shr-t">Shrinking the work, in the order that costs the least quality</title>
+  <desc id="shr-d">Four levers for reducing peak memory, ordered by how much output quality each costs. Lowering the maximum concurrency costs only wall-clock time and nothing else. Reducing the submodel size adds merge seams but preserves resolution. Reducing the dense-matching quality setting coarsens the point cloud and therefore the DEM. Reducing the orthophoto resolution coarsens the final deliverable directly and is the last resort. Each lever is annotated with its memory effect and its quality cost.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="340" fill="var(--surface)"/>
+  <rect x="40" y="60" width="185" height="180" rx="10" fill="var(--primary-050)" stroke="var(--accent-green)" stroke-width="1.7"/>
+  <text x="132" y="90" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">--max-concurrency</text>
+  <text x="132" y="120" text-anchor="middle" font-size="11.5" fill="var(--text)">fewer parallel stages</text>
+  <text x="132" y="152" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-green)">quality cost: none</text>
+  <text x="132" y="180" text-anchor="middle" font-size="11.5" fill="var(--text)">memory falls roughly</text>
+  <text x="132" y="200" text-anchor="middle" font-size="11.5" fill="var(--text)">in proportion</text>
+  <text x="132" y="224" text-anchor="middle" font-size="11" fill="var(--muted)">try this first, always</text>
+  <rect x="245" y="60" width="185" height="180" rx="10" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="337" y="90" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">--split</text>
+  <text x="337" y="120" text-anchor="middle" font-size="11.5" fill="var(--text)">smaller submodels</text>
+  <text x="337" y="152" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-gold)">quality cost: seams</text>
+  <text x="337" y="180" text-anchor="middle" font-size="11.5" fill="var(--text)">resolution preserved,</text>
+  <text x="337" y="200" text-anchor="middle" font-size="11.5" fill="var(--text)">merge lines possible</text>
+  <text x="337" y="224" text-anchor="middle" font-size="11" fill="var(--muted)">keep the overlap generous</text>
+  <rect x="450" y="60" width="185" height="180" rx="10" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="542" y="90" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">--pc-quality</text>
+  <text x="542" y="120" text-anchor="middle" font-size="11.5" fill="var(--text)">coarser dense cloud</text>
+  <text x="542" y="152" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-gold)">quality cost: the DEM</text>
+  <text x="542" y="180" text-anchor="middle" font-size="11.5" fill="var(--text)">large memory saving,</text>
+  <text x="542" y="200" text-anchor="middle" font-size="11.5" fill="var(--text)">visible in surfaces</text>
+  <text x="542" y="224" text-anchor="middle" font-size="11" fill="var(--muted)">acceptable for ortho-only work</text>
+  <rect x="655" y="60" width="185" height="180" rx="10" fill="var(--surface)" stroke="var(--accent-red)" stroke-width="1.7"/>
+  <text x="747" y="90" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">--orthophoto-resolution</text>
+  <text x="747" y="120" text-anchor="middle" font-size="11.5" fill="var(--text)">coarser deliverable</text>
+  <text x="747" y="152" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-red)">quality cost: direct</text>
+  <text x="747" y="180" text-anchor="middle" font-size="11.5" fill="var(--text)">this is the product</text>
+  <text x="747" y="200" text-anchor="middle" font-size="11.5" fill="var(--text)">the client receives</text>
+  <text x="747" y="224" text-anchor="middle" font-size="11" fill="var(--muted)">last resort</text>
+  <text x="430" y="288" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">Work left to right and stop as soon as the run completes.</text>
+  <text x="430" y="314" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Reaching for the right-hand lever first quietly degrades the deliverable to solve a problem the left-hand one would have solved for free.</text>
+</svg>
+
+*Figure 3 — Every one of these reduces peak memory, and they are not equivalent. The cheapest lever costs only time; the one most often reached for first costs resolution the client paid for.*
 
 ## Verification snippet
 

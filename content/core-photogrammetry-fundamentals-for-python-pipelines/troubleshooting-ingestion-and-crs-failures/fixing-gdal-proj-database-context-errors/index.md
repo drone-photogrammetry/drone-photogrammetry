@@ -22,6 +22,39 @@ PROJ 6+ moved every datum shift, geoid grid, and CRS definition into a single SQ
 
 The first two are configuration problems; the third is a concurrency bug. The fix below addresses all three: it pins the resource path, verifies both libraries resolve the same directory, and constructs one context per thread.
 
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="pjr-t pjr-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="pjr-t">How PROJ decides where proj.db lives</title>
+  <desc id="pjr-d">A search order drawn as four ordered candidates. First, the PROJ_DATA environment variable, or the older PROJ_LIB name still honoured by some builds. Second, a path compiled into the library at build time. Third, the package's bundled data directory, which is what a pip wheel ships. Fourth, a system-wide location installed by a distribution package. The first hit wins, and the failure mode is not an empty result but a wrong one: a stale database from a different installation answers first and returns transformations that do not match the library version.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <defs>
+    <marker id="pj-a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
+  </defs>
+  <rect x="60" y="46" width="360" height="58" rx="9" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.6"/>
+  <text x="240" y="70" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">1 · PROJ_DATA (or legacy PROJ_LIB)</text>
+  <text x="240" y="92" text-anchor="middle" font-size="11.5" fill="var(--text)">wins outright when set — including when set wrongly</text>
+  <line x1="240" y1="104" x2="240" y2="122" stroke="currentColor" stroke-width="1.5" marker-end="url(#pj-a)"/>
+  <rect x="60" y="126" width="360" height="58" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="240" y="150" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">2 · path compiled into the library</text>
+  <text x="240" y="172" text-anchor="middle" font-size="11.5" fill="var(--text)">correct on the build machine, often absent in the image</text>
+  <line x1="240" y1="184" x2="240" y2="202" stroke="currentColor" stroke-width="1.5" marker-end="url(#pj-a)"/>
+  <rect x="60" y="206" width="360" height="58" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="240" y="230" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">3 · the wheel's bundled data directory</text>
+  <text x="240" y="252" text-anchor="middle" font-size="11.5" fill="var(--text)">what pip install pyproj ships, and usually the right answer</text>
+  <line x1="240" y1="264" x2="240" y2="282" stroke="currentColor" stroke-width="1.5" marker-end="url(#pj-a)"/>
+  <rect x="60" y="286" width="360" height="58" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="240" y="310" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">4 · distribution-wide /usr/share/proj</text>
+  <text x="240" y="332" text-anchor="middle" font-size="11.5" fill="var(--text)">a different PROJ version's database, quite possibly older</text>
+  <rect x="470" y="126" width="340" height="140" rx="10" fill="var(--surface)" stroke="var(--accent-red)" stroke-width="1.7"/>
+  <text x="640" y="158" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-red)">The first hit wins</text>
+  <text x="640" y="186" text-anchor="middle" font-size="11.5" fill="var(--text)">A stale proj.db from a conda install or</text>
+  <text x="640" y="206" text-anchor="middle" font-size="11.5" fill="var(--text)">a distribution package answers first and</text>
+  <text x="640" y="226" text-anchor="middle" font-size="11.5" fill="var(--text)">is silently used by a newer library.</text>
+  <text x="640" y="252" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--text)">Symptom: "database context" errors,</text>
+  <text x="640" y="272" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--text)">or transformations that quietly differ.</text>
+</svg>
+
+*Figure 1 — The error message names a database, not a search order, which is why the fix so often looks like guesswork. Printing the resolved directory turns four candidates into one fact.*
+
 ## Minimal reproducible solution
 
 The routine below is the drop-in guard. It sets `PROJ_DATA` from the location pyproj actually installed its data to (the one directory guaranteed to contain a matching `proj.db`), asserts the file exists before any CRS work, and hands out a *thread-local* transformer so no PROJ context is ever shared across workers. Keep it under the import block of every ingestion entry point.
@@ -68,6 +101,40 @@ if __name__ == "__main__":
 
 The load-bearing line is `pyproj.datadir.get_data_dir()`: it returns the directory pyproj shipped, which always contains a `proj.db` matching pyproj's PROJ build, so pinning `PROJ_DATA` there resolves both the missing-path cause and — because we also call `set_data_dir` — forces GDAL to agree, resolving the mismatch cause. The thread-local cache resolves the concurrency cause by guaranteeing each worker owns its own context. For the correct axis-order and datum handling once the context is healthy, the [managing coordinate reference systems in GDAL](https://www.dronephotogrammetry.org/core-photogrammetry-fundamentals-for-python-pipelines/managing-coordinate-reference-systems-in-gdal/) workflow is the reference.
 
+<svg viewBox="0 0 860 360" role="img" aria-labelledby="pjm-t pjm-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="pjm-t">Three environments, three ways the same code fails</title>
+  <desc id="pjm-d">Three deployment environments compared. A pip-only virtual environment resolves to the wheel's bundled data and normally works, but breaks if PROJ_LIB is inherited from the shell. A conda environment carries its own share directory and works until a pip-installed pyproj is layered on top, giving two databases. A container built from a distribution package has a system database that may be older than the Python bindings expect. Each column lists the single check that identifies its case.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="360" fill="var(--surface)"/>
+  <rect x="40" y="50" width="240" height="230" rx="10" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="160" y="82" text-anchor="middle" font-size="13" font-weight="700" fill="var(--primary-700)">pip venv</text>
+  <text x="160" y="112" text-anchor="middle" font-size="11.5" fill="var(--text)">uses the wheel's bundled data</text>
+  <text x="160" y="136" text-anchor="middle" font-size="11.5" fill="var(--text)">usually correct out of the box</text>
+  <text x="160" y="170" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-gold)">breaks when PROJ_LIB is</text>
+  <text x="160" y="190" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-gold)">inherited from the shell</text>
+  <text x="160" y="226" text-anchor="middle" font-size="11.5" fill="var(--text)">check: env | grep PROJ</text>
+  <text x="160" y="254" text-anchor="middle" font-size="11" fill="var(--muted)">unset it and re-run</text>
+  <rect x="310" y="50" width="240" height="230" rx="10" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="430" y="82" text-anchor="middle" font-size="13" font-weight="700" fill="var(--primary-700)">conda env</text>
+  <text x="430" y="112" text-anchor="middle" font-size="11.5" fill="var(--text)">carries its own share/proj</text>
+  <text x="430" y="136" text-anchor="middle" font-size="11.5" fill="var(--text)">consistent while unmixed</text>
+  <text x="430" y="170" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-gold)">breaks when pip installs</text>
+  <text x="430" y="190" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-gold)">pyproj over the conda one</text>
+  <text x="430" y="226" text-anchor="middle" font-size="11.5" fill="var(--text)">check: pip list vs conda list</text>
+  <text x="430" y="254" text-anchor="middle" font-size="11" fill="var(--muted)">pick one installer per env</text>
+  <rect x="580" y="50" width="240" height="230" rx="10" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="700" y="82" text-anchor="middle" font-size="13" font-weight="700" fill="var(--primary-700)">distro container</text>
+  <text x="700" y="112" text-anchor="middle" font-size="11.5" fill="var(--text)">system proj.db in /usr/share</text>
+  <text x="700" y="136" text-anchor="middle" font-size="11.5" fill="var(--text)">tied to the distribution release</text>
+  <text x="700" y="170" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-gold)">breaks when the bindings are</text>
+  <text x="700" y="190" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-gold)">newer than the database</text>
+  <text x="700" y="226" text-anchor="middle" font-size="11.5" fill="var(--text)">check: proj --version vs pyproj</text>
+  <text x="700" y="254" text-anchor="middle" font-size="11" fill="var(--muted)">pin both in the image</text>
+  <text x="430" y="320" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">The code is identical in all three. What differs is which database answers.</text>
+  <text x="430" y="344" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Which is why the first diagnostic step is to print the resolved directory, not to read the traceback.</text>
+</svg>
+
+*Figure 2 — The same script, three environments, three different databases. Each column has one cheap check that settles which case you are in.*
+
 ## Edge-case matrix
 
 These are the environment variants that produce the same error family and how the guard above handles each.
@@ -80,6 +147,29 @@ These are the environment variants that produce the same error family and how th
 | One `Transformer` shared across threads | intermittent `no database context` under load | Per-thread `Transformer` via thread-local cache |
 | `proj.db` present but grid `.tif` missing | transform succeeds but geoid height is wrong | Assert grid presence separately; not this error class |
 | Network-mounted `PROJ_DATA` times out | slow or hanging CRS lookups | Copy `proj.db` to local disk, repoint `PROJ_DATA` |
+
+<svg viewBox="0 0 860 340" role="img" aria-labelledby="pjf-t pjf-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="pjf-t">Pinning the data directory so the fix survives deployment</title>
+  <desc id="pjf-d">A before-and-after comparison of how a project pins its PROJ data. Before: the directory is left to the search order, an environment variable is set ad hoc in one shell, and the container inherits whatever the base image provides — so the fix works on the machine where it was applied and nowhere else. After: the directory is set explicitly at process start from the installed package, the value is written into the run manifest, and a startup assertion refuses to proceed if the resolved database cannot answer a known EPSG lookup.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="340" fill="var(--surface)"/>
+  <rect x="50" y="50" width="350" height="220" rx="10" fill="var(--surface)" stroke="var(--accent-red)" stroke-width="1.7"/>
+  <text x="225" y="82" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-red)">before — fixed in one shell</text>
+  <text x="225" y="114" text-anchor="middle" font-size="11.5" fill="var(--text)">export PROJ_LIB=... typed once</text>
+  <text x="225" y="140" text-anchor="middle" font-size="11.5" fill="var(--text)">nothing records what was used</text>
+  <text x="225" y="166" text-anchor="middle" font-size="11.5" fill="var(--text)">container inherits the base image's</text>
+  <text x="225" y="192" text-anchor="middle" font-size="11.5" fill="var(--text)">works here, fails in CI</text>
+  <text x="225" y="228" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-red)">the bug returns on the next deploy</text>
+  <rect x="460" y="50" width="350" height="220" rx="10" fill="var(--primary-050)" stroke="var(--accent-green)" stroke-width="1.7"/>
+  <text x="635" y="82" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-green)">after — pinned in the process</text>
+  <text x="635" y="114" text-anchor="middle" font-size="11.5" fill="var(--text)">set from the installed package at start</text>
+  <text x="635" y="140" text-anchor="middle" font-size="11.5" fill="var(--text)">recorded in the run manifest</text>
+  <text x="635" y="166" text-anchor="middle" font-size="11.5" fill="var(--text)">startup assertion on a known EPSG</text>
+  <text x="635" y="192" text-anchor="middle" font-size="11.5" fill="var(--text)">refuses to run against a stale database</text>
+  <text x="635" y="228" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-green)">the failure becomes loud and early</text>
+  <text x="430" y="306" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">The assertion costs one lookup at startup and converts a silent wrong-transformation into a refusal to start.</text>
+</svg>
+
+*Figure 3 — Setting an environment variable fixes the symptom for one shell. Pinning the directory in the process, recording it, and asserting on it is what stops the same afternoon repeating after the next image rebuild.*
 
 ## Verification snippet
 

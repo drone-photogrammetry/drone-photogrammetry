@@ -27,6 +27,40 @@ A healthy solve on calibrated drone optics drives this toward roughly 0.3–0.7 
 
 The fix is to relax or correct the offending constraint and let a robust loss suppress the residual outliers, rather than letting one bad prior dominate the squared-error cost.
 
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="dvg-t dvg-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="dvg-t">A single gross outlier pulling the reconstruction apart</title>
+  <desc id="dvg-d">A schematic of a small reconstruction. Six camera positions sit along a flight line, each observing a cluster of well-triangulated ground points, drawn with short residual lines. One observation is a gross mismatch: a tie point placed far below the ground surface, connected to two cameras by long residual lines. Under a squared cost this single observation contributes more than all the others combined, so the optimiser tilts the entire camera track to reduce it, shown by a ghosted set of displaced camera positions. The caption notes the cost is quadratic in the residual, so one observation at fifty pixels outweighs a thousand at one pixel.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <g fill="var(--primary)">
+    <circle cx="120" cy="70" r="7"/><circle cx="230" cy="70" r="7"/><circle cx="340" cy="70" r="7"/>
+    <circle cx="450" cy="70" r="7"/><circle cx="560" cy="70" r="7"/><circle cx="670" cy="70" r="7"/>
+  </g>
+  <text x="395" y="46" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--primary-700)">camera track (solved)</text>
+  <g fill="var(--muted)" opacity="0.55">
+    <circle cx="126" cy="94" r="7"/><circle cx="234" cy="90" r="7"/><circle cx="342" cy="86" r="7"/>
+    <circle cx="452" cy="84" r="7"/><circle cx="563" cy="88" r="7"/><circle cx="674" cy="96" r="7"/>
+  </g>
+  <text x="674" y="126" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--muted)">tilted by one bad tie</text>
+  <g stroke="var(--border-strong)" stroke-width="1" opacity="0.7">
+    <line x1="120" y1="78" x2="180" y2="190"/><line x1="230" y1="78" x2="250" y2="196"/>
+    <line x1="340" y1="78" x2="330" y2="188"/><line x1="450" y1="78" x2="430" y2="200"/>
+    <line x1="560" y1="78" x2="540" y2="190"/><line x1="670" y1="78" x2="620" y2="196"/>
+  </g>
+  <g fill="var(--accent-green)">
+    <circle cx="180" cy="196" r="4"/><circle cx="250" cy="202" r="4"/><circle cx="330" cy="194" r="4"/>
+    <circle cx="430" cy="206" r="4"/><circle cx="540" cy="196" r="4"/><circle cx="620" cy="202" r="4"/>
+  </g>
+  <text x="400" y="230" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">well-triangulated points — residuals under 1 px</text>
+  <line x1="340" y1="78" x2="470" y2="300" stroke="var(--accent-red)" stroke-width="2"/>
+  <line x1="450" y1="78" x2="470" y2="300" stroke="var(--accent-red)" stroke-width="2"/>
+  <circle cx="470" cy="300" r="6" fill="var(--accent-red)"/>
+  <text x="486" y="304" text-anchor="start" font-size="12" font-weight="700" fill="var(--accent-red)">one mismatched tie point, ≈ 50 px residual</text>
+  <text x="430" y="342" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">Under a squared cost, 50² = 2500 — more than a thousand one-pixel observations combined.</text>
+  <text x="430" y="366" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">The solver is behaving correctly. The cost function is the thing that is wrong.</text>
+</svg>
+
+*Figure 1 — Divergence rarely means the optimiser is broken. It usually means one observation is being allowed to speak louder than every good observation put together, which is a property of the loss, not of the data.*
+
 ## Minimal reproducible solution
 
 The wrapper below reads the reprojection RMSE from OpenSfM's own statistics, and when it exceeds a convergence threshold re-runs ODM with corrected constraints: a GPS accuracy that matches how the positions were actually captured, an explicit camera model, and — if a control file exists — GCPs seeded so the datum is pinned by survey truth rather than weak GNSS. Matching `--gps-accuracy` to reality is the single highest-leverage change.
@@ -77,6 +111,45 @@ def repair_divergence(datasets: Path, project: str, threshold: float = 1.0) -> N
 
 The `--gps-accuracy 5.0` value is deliberate: it tells the solver the camera positions are trustworthy to about five metres, so it stops distorting the geometry to hit centimetre-wrong GNSS fixes and lets the tie-point network define the shape. If you actually flew RTK/PPK, tighten it toward `0.05` instead — the failure mode there is the opposite, a *loose* prior that lets the block drift. Setting `--camera-lens` explicitly (rather than letting ODM auto-detect on a sparse block) stops the solver from absorbing distortion into pose. When a `gcp_list.txt` is present, anchoring on surveyed control is the durable fix; producing that file correctly is covered in [automating GCP detection with Python](https://www.dronephotogrammetry.org/ground-control-point-optimization-coordinate-sync/automating-gcp-detection-with-python/).
 
+<svg viewBox="0 0 840 360" role="img" aria-labelledby="ord-t ord-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="ord-t">Fix order for a diverging reconstruction</title>
+  <desc id="ord-d">Four remedies arranged left to right in the order they should be attempted, with a note on cost and reversibility under each. First, enable a robust loss, which is a one-line configuration change and almost always the right first move. Second, tighten the outlier threshold used during matching, which removes the offending observations before the solver sees them. Third, supply better initial poses from validated GPS, which shrinks the basin the optimiser has to search. Fourth, and only if the first three fail, reduce the problem: split the block so a local defect cannot propagate. An arrow beneath notes that each step costs more than the one before it.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="840" height="360" fill="var(--surface)"/>
+  <defs>
+    <marker id="or-a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="var(--text-soft)"/></marker>
+  </defs>
+  <rect x="30" y="56" width="180" height="150" rx="10" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.7"/>
+  <text x="120" y="86" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">1 · robust loss</text>
+  <text x="120" y="114" text-anchor="middle" font-size="11.5" fill="var(--text)">soft_l1 or huber</text>
+  <text x="120" y="134" text-anchor="middle" font-size="11.5" fill="var(--text)">f_scale ≈ 2 px</text>
+  <text x="120" y="168" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-green)">one line, reversible</text>
+  <text x="120" y="190" text-anchor="middle" font-size="11" fill="var(--text-soft)">fixes most cases</text>
+  <rect x="230" y="56" width="180" height="150" rx="10" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="320" y="86" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">2 · tighten matching</text>
+  <text x="320" y="114" text-anchor="middle" font-size="11.5" fill="var(--text)">lower ratio threshold</text>
+  <text x="320" y="134" text-anchor="middle" font-size="11.5" fill="var(--text)">stricter RANSAC band</text>
+  <text x="320" y="168" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--text-soft)">re-run matching</text>
+  <text x="320" y="190" text-anchor="middle" font-size="11" fill="var(--text-soft)">minutes, not hours</text>
+  <rect x="430" y="56" width="180" height="150" rx="10" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="520" y="86" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">3 · better priors</text>
+  <text x="520" y="114" text-anchor="middle" font-size="11.5" fill="var(--text)">validated EXIF or PPK</text>
+  <text x="520" y="134" text-anchor="middle" font-size="11.5" fill="var(--text)">poses seeded, not guessed</text>
+  <text x="520" y="168" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--text-soft)">re-run ingestion</text>
+  <text x="520" y="190" text-anchor="middle" font-size="11" fill="var(--text-soft)">shrinks the search basin</text>
+  <rect x="630" y="56" width="180" height="150" rx="10" fill="var(--surface)" stroke="var(--accent-gold)" stroke-width="1.7"/>
+  <text x="720" y="86" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">4 · split the block</text>
+  <text x="720" y="114" text-anchor="middle" font-size="11.5" fill="var(--text)">contain the defect</text>
+  <text x="720" y="134" text-anchor="middle" font-size="11.5" fill="var(--text)">merge afterwards</text>
+  <text x="720" y="168" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-gold)">full re-run</text>
+  <text x="720" y="190" text-anchor="middle" font-size="11" fill="var(--text-soft)">last resort, adds seams</text>
+  <line x1="30" y1="246" x2="806" y2="246" stroke="var(--text-soft)" stroke-width="2" marker-end="url(#or-a)"/>
+  <text x="420" y="274" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text-soft)">increasing cost and decreasing reversibility →</text>
+  <text x="420" y="310" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">Work left to right and stop at the first step that converges.</text>
+  <text x="420" y="336" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Jumping straight to step four hides the cause and leaves it to recur on the next flight.</text>
+</svg>
+
+*Figure 2 — Divergence has four standard remedies and they are not interchangeable. The cheap ones also happen to be the ones that identify the cause, so trying them in order is both faster and more informative.*
+
 ## Edge-case matrix
 
 The signature in the log and stats tells you which constraint to correct. Applying the wrong fix — tightening priors on a drifting RTK block, for instance — makes divergence worse.
@@ -89,6 +162,36 @@ The signature in the log and stats tells you which constraint to correct. Applyi
 | Fisheye lens, perspective model | Residuals never converge, warped intrinsics | Set `--camera-lens fisheye` to match the sensor |
 | One mistyped GCP coordinate | Model sheared toward the bad control point | Remove/fix the GCP; check its CRS and sign |
 | GCP in wrong CRS | Systematic offset plus divergence | Reproject control to the project CRS first |
+
+<svg viewBox="0 0 860 340" role="img" aria-labelledby="cvg-t cvg-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="cvg-t">Convergence signature before and after the robust loss</title>
+  <desc id="cvg-d">Two cost-versus-iteration traces on the same axes for the same dataset. The first, under a squared loss, falls for three iterations and then climbs steadily away, ending an order of magnitude above where it started. The second, with a soft-L1 loss and a two-pixel scale, falls smoothly and flattens by iteration twelve at a cost roughly two orders of magnitude below the starting value. A marker at iteration three shows where the two traces separate, which is the moment the outlier begins to dominate the squared cost.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="340" fill="var(--surface)"/>
+  <line x1="90" y1="40" x2="90" y2="260" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <line x1="90" y1="260" x2="800" y2="260" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <g font-size="11" fill="var(--muted)">
+    <text x="90" y="282" text-anchor="middle">0</text>
+    <text x="268" y="282" text-anchor="middle">5</text>
+    <text x="445" y="282" text-anchor="middle">10</text>
+    <text x="622" y="282" text-anchor="middle">15</text>
+    <text x="790" y="282" text-anchor="middle">20</text>
+    <text x="82" y="264" text-anchor="end">10⁰</text>
+    <text x="82" y="205" text-anchor="end">10¹</text>
+    <text x="82" y="150" text-anchor="end">10²</text>
+    <text x="82" y="95" text-anchor="end">10³</text>
+    <text x="82" y="44" text-anchor="end">10⁴</text>
+  </g>
+  <text x="445" y="306" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text-soft)">solver iteration</text>
+  <text x="38" y="150" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text-soft)" transform="rotate(-90 38 150)">total cost</text>
+  <polyline points="90,120 126,150 162,168 198,158 268,124 356,90 445,68 534,54 622,48 710,44 790,42" fill="none" stroke="var(--accent-red)" stroke-width="2.6"/>
+  <text x="600" y="70" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-red)">squared loss — diverging</text>
+  <polyline points="90,120 126,152 162,178 198,200 268,226 356,242 445,250 534,254 622,255 710,256 790,256" fill="none" stroke="var(--accent-green)" stroke-width="2.6"/>
+  <text x="520" y="238" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-green)">soft_l1 — converged</text>
+  <circle cx="162" cy="172" r="5" fill="var(--accent-gold)"/>
+  <text x="176" y="164" text-anchor="start" font-size="11.5" font-weight="650" fill="var(--accent-gold)">traces separate at iteration 3</text>
+</svg>
+
+*Figure 3 — The two runs are identical up to the third iteration. That is the point at which the outlier's squared contribution starts to exceed everything else, and it is why "it ran fine for a few iterations" is not evidence that the data is sound.*
 
 ## Verification snippet
 

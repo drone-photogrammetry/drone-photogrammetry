@@ -37,6 +37,7 @@ The key insight is that both paths funnel into the identical GDAL `COG` driver, 
 <svg viewBox="0 0 940 340" role="img" aria-labelledby="cmp-title cmp-desc" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:auto;max-width:900px;margin:0 auto;font-family:inherit">
   <title id="cmp-title">GDAL CLI path versus rasterio API path converging on the shared COG driver</title>
   <desc id="cmp-desc">Two parallel horizontal paths that share a common core. The top path is the GDAL command-line approach: a source raster feeds gdal_translate with dash-c-o creation-option strings, treated as a black box, then into the shared GDAL COG driver. The bottom path is the rasterio approach: the same source raster opens as a Python dataset, optionally streams window-by-window as NumPy arrays for per-tile processing, then into the same shared GDAL COG driver. Both paths converge on a single COG driver box in the centre-right, which emits one validated COG output that is checked by cog_validate. A caption notes the output can be byte-identical; the difference is upstream control.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="940" height="340" fill="var(--surface)"/>
   <defs>
     <marker id="cmp-head" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
     <marker id="cmp-head-g" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="var(--accent-green)"/></marker>
@@ -133,6 +134,27 @@ def export_dem_cog(src_path: str, dst_path: str) -> None:
 
 The decision that picks `predictor` from the dtype is the whole point: in the CLI path you would hardcode `PREDICTOR=3` in the command and hope every input really is float, or write shell around `gdalinfo` output to branch. In rasterio the metadata is right there as typed Python. This is the same data-driven option selection the [COG export guide](https://www.dronephotogrammetry.org/dem-dsm-generation-raster-export-automation/exporting-cloud-optimized-geotiffs-with-rasterio/) builds on across compression and overview choices.
 
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="mem2-t mem2-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="mem2-t">Memory profile of a whole-file translate against a windowed loop</title>
+  <desc id="mem2-d">Two resident-memory traces for the same forty-gigapixel export. The whole-file path shows a single broad hump: the driver holds a large internal working set for the duration of the translate, peaking well above a marked container limit near the middle of the run. The windowed path shows a flat low line with small regular ripples, one per block, never approaching the limit. The area under each is annotated: the flat line finishes later on this machine but finishes at all, whereas the hump is terminated at the limit crossing.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <line x1="90" y1="96" x2="800" y2="96" stroke="var(--accent-gold)" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="790" y="88" text-anchor="end" font-size="11.5" font-weight="700" fill="var(--accent-gold)">container memory limit</text>
+  <line x1="90" y1="56" x2="90" y2="290" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <line x1="90" y1="290" x2="800" y2="290" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <text x="445" y="330" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text-soft)">elapsed time</text>
+  <text x="40" y="176" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text-soft)" transform="rotate(-90 40 176)">resident memory</text>
+  <polyline points="90,286 160,240 230,178 300,126 360,96" fill="none" stroke="var(--accent-red)" stroke-width="2.6"/>
+  <circle cx="360" cy="96" r="6" fill="var(--accent-red)"/>
+  <text x="374" y="88" text-anchor="start" font-size="12" font-weight="700" fill="var(--accent-red)">killed here</text>
+  <text x="200" y="164" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-red)">whole-file translate</text>
+  <polyline points="90,278 130,266 150,278 190,266 210,278 250,266 270,278 310,266 330,278 370,266 390,278 430,266 450,278 490,266 510,278 550,266 570,278 610,266 630,278 670,266 690,278 730,266 750,278 790,270" fill="none" stroke="var(--accent-green)" stroke-width="2.2"/>
+  <text x="560" y="240" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-green)">windowed block loop — completes</text>
+  <text x="430" y="360" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Both paths call the same GDAL driver. What differs is who decides how much of the raster is resident at once.</text>
+</svg>
+
+*Figure 2 — The comparison that decides most export stages. On a small raster the two are indistinguishable; on one large enough to matter, only one of them has a bounded peak.*
+
 ## Step 3: Where rasterio pulls ahead — windowed processing during export
 
 The comparison stops being cosmetic when the export must *transform* pixels, not just re-encode them: clamping a DEM to a valid elevation range, applying a hillshade-friendly NoData, or masking an orthomosaic — on a raster too large to hold in RAM. The CLI treats the raster as a black box, so any pixel edit means a separate pre-processing pass and an intermediate file. rasterio reads and writes in windows, so you stream tile-sized NumPy arrays through your own function and never materialize the whole raster.
@@ -179,6 +201,35 @@ Head to head on the dimensions that actually decide an export stage. Neither col
 | COG support | Native `-of COG` in one process | `driver="COG"` copy, or manual tiling + re-emit |
 | Dependency footprint | System/conda GDAL binaries on PATH | Single pip wheel, self-contained GDAL |
 | Best when | Re-encode only, batch/CLI orchestration | Pixel transforms, memory-bound rasters, NumPy code |
+
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="err2-t err2-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="err2-t">Error surfaces: a mistyped creation option in each path</title>
+  <desc id="err2-d">The same typo followed through both interfaces. On the command-line path, a creation option string with a misspelled key is accepted, ignored, and the export completes successfully with the option silently absent from the output. On the rasterio path, the same typo is a keyword argument the driver does not recognise, which raises immediately at the call site with the offending name. Below, a mitigation for the command-line path is shown: read the IMAGE_STRUCTURE tags back from the output and assert that each requested option actually landed.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <defs>
+    <marker id="er-a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
+  </defs>
+  <rect x="50" y="46" width="340" height="140" rx="10" fill="var(--surface-2)" stroke="var(--accent-gold)" stroke-width="1.7"/>
+  <text x="220" y="76" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-gold)">CLI: -co PREDICTER=3</text>
+  <text x="220" y="106" text-anchor="middle" font-size="11.5" fill="var(--text)">option strings are not validated</text>
+  <text x="220" y="128" text-anchor="middle" font-size="11.5" fill="var(--text)">unknown keys are ignored</text>
+  <text x="220" y="152" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">exit status 0 · output written</text>
+  <text x="220" y="174" text-anchor="middle" font-size="11.5" fill="var(--accent-gold)">file is 40% larger and nobody notices</text>
+  <rect x="470" y="46" width="340" height="140" rx="10" fill="var(--primary-050)" stroke="var(--accent-green)" stroke-width="1.7"/>
+  <text x="640" y="76" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-green)">rasterio: predicter=3</text>
+  <text x="640" y="106" text-anchor="middle" font-size="11.5" fill="var(--text)">unknown keyword reaches the driver</text>
+  <text x="640" y="128" text-anchor="middle" font-size="11.5" fill="var(--text)">as a named argument</text>
+  <text x="640" y="152" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">raises at the call site</text>
+  <text x="640" y="174" text-anchor="middle" font-size="11.5" fill="var(--accent-green)">the typo is a bug, not a silent cost</text>
+  <line x1="220" y1="192" x2="220" y2="236" stroke="currentColor" stroke-width="1.6" marker-end="url(#er-a)"/>
+  <rect x="50" y="240" width="760" height="86" rx="10" fill="var(--surface)" stroke="var(--primary)" stroke-width="1.6"/>
+  <text x="430" y="268" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">mitigation for either path: assert the options landed</text>
+  <text x="430" y="292" text-anchor="middle" font-size="11.5" fill="var(--text)">read ds.tags(ns="IMAGE_STRUCTURE") back from the written file and compare against what was requested</text>
+  <text x="430" y="314" text-anchor="middle" font-size="11.5" fill="var(--text)">this is the only check that covers both interfaces, and it costs one open of the finished raster</text>
+  <text x="430" y="358" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Silent-ignore is not a GDAL defect — creation options are driver-specific strings, and drivers differ in which they accept.</text>
+</svg>
+
+*Figure 3 — The interfaces differ most where it is least visible. One turns a typo into an exception; the other turns it into a larger file, which is a cost that survives review indefinitely.*
 
 ## Verification and output inspection
 

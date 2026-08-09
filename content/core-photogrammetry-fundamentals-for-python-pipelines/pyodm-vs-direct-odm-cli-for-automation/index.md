@@ -36,6 +36,7 @@ The two paths diverge the moment control leaves your Python process. On the PyOD
 <svg viewBox="0 0 820 500" role="img" aria-labelledby="pvc-title pvc-desc" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:auto;max-width:800px;margin:0 auto;font-family:inherit">
   <title id="pvc-title">Two control paths from a Python pipeline into the OpenDroneMap reconstruction engine</title>
   <desc id="pvc-desc">A shared Python pipeline box at the top branches into two columns. The left column is the PyODM path: a PyODM client calls a long-lived NodeODM REST service over HTTP on port 3000, which owns a worker pool running OpenSfM, OpenMVS, and meshing, and the client polls a structured status object and downloads assets by task UUID. The right column is the direct CLI path: subprocess.run launches a one-shot docker run of the ODM image, the ODM CLI runs the same reconstruction stages inside that container, and the parent process reads an exit code and console text and then reads output files off the mounted volume. Both columns reach the same reconstruction engine; the left path keeps a persistent service and structured telemetry while the right path is a single blocking invocation.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="820" height="500" fill="var(--surface)"/>
   <defs>
     <marker id="pvc-head" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
     <marker id="pvc-head-g" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="var(--accent-green)"/></marker>
@@ -163,6 +164,46 @@ def run_via_pyodm(project_dir: Path, host: str = "localhost",
 
 The `info.progress` value is the feature the CLI path cannot cheaply match: it is a real percentage the daemon computes from the stage it is executing, so a dashboard can show a moving bar rather than a spinner. Note also that `download_assets` retrieves a structured archive by UUID — you never touch the container filesystem directly. For long jobs on a shared node, gate submission behind the daemon health check and reconnect logic covered in the [OpenDroneMap setup workflow](https://www.dronephotogrammetry.org/core-photogrammetry-fundamentals-for-python-pipelines/setting-up-opendronemap-with-python/) rather than assuming the service is always reachable.
 
+<svg viewBox="0 0 860 400" role="img" aria-labelledby="pyo-t pyo-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="pyo-t">Where the job boundary sits in each driver</title>
+  <desc id="pyo-d">Two deployment sketches. In the PyODM sketch, the orchestrator holds a network client that speaks to a NodeODM service over HTTP; the service owns the queue, the working directory and the process, so the orchestrator can crash and reconnect to the same task by its identifier. In the direct CLI sketch, the orchestrator owns a subprocess directly; the working directory is local and the process is a child, so if the orchestrator dies the job dies with it and there is no identifier to reconnect to. A note contrasts the two failure behaviours.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="400" fill="var(--surface)"/>
+  <defs>
+    <marker id="py-a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
+  </defs>
+  <text x="215" y="36" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--primary-700)">PyODM → NodeODM</text>
+  <rect x="60" y="56" width="310" height="60" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="215" y="82" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">orchestrator process</text>
+  <text x="215" y="102" text-anchor="middle" font-size="11.5" fill="var(--text)">holds only a task id</text>
+  <line x1="215" y1="116" x2="215" y2="142" stroke="currentColor" stroke-width="1.6" marker-end="url(#py-a)"/>
+  <text x="228" y="136" text-anchor="start" font-size="11" fill="var(--text-soft)">HTTP</text>
+  <rect x="60" y="146" width="310" height="104" rx="9" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.7"/>
+  <text x="215" y="174" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">NodeODM service</text>
+  <text x="215" y="196" text-anchor="middle" font-size="11.5" fill="var(--text)">owns the queue</text>
+  <text x="215" y="216" text-anchor="middle" font-size="11.5" fill="var(--text)">owns the working directory</text>
+  <text x="215" y="236" text-anchor="middle" font-size="11.5" fill="var(--text)">owns the process lifetime</text>
+  <rect x="60" y="278" width="310" height="72" rx="9" fill="var(--surface)" stroke="var(--accent-green)" stroke-width="1.6"/>
+  <text x="215" y="306" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--accent-green)">orchestrator restart is survivable</text>
+  <text x="215" y="328" text-anchor="middle" font-size="11.5" fill="var(--text)">reconnect by task id, keep the run</text>
+  <text x="645" y="36" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--accent-violet)">Direct ODM CLI</text>
+  <rect x="490" y="56" width="310" height="60" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="645" y="82" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">orchestrator process</text>
+  <text x="645" y="102" text-anchor="middle" font-size="11.5" fill="var(--text)">holds the child pid</text>
+  <line x1="645" y1="116" x2="645" y2="142" stroke="currentColor" stroke-width="1.6" marker-end="url(#py-a)"/>
+  <text x="658" y="136" text-anchor="start" font-size="11" fill="var(--text-soft)">fork/exec</text>
+  <rect x="490" y="146" width="310" height="104" rx="9" fill="var(--surface-2)" stroke="var(--accent-violet)" stroke-width="1.7"/>
+  <text x="645" y="174" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">odm subprocess</text>
+  <text x="645" y="196" text-anchor="middle" font-size="11.5" fill="var(--text)">local working directory</text>
+  <text x="645" y="216" text-anchor="middle" font-size="11.5" fill="var(--text)">stdout is the only progress signal</text>
+  <text x="645" y="236" text-anchor="middle" font-size="11.5" fill="var(--text)">child of the orchestrator</text>
+  <rect x="490" y="278" width="310" height="72" rx="9" fill="var(--surface)" stroke="var(--accent-gold)" stroke-width="1.6"/>
+  <text x="645" y="306" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--accent-gold)">orchestrator restart loses the job</text>
+  <text x="645" y="328" text-anchor="middle" font-size="11.5" fill="var(--text)">no id to reconnect to; re-run from scratch</text>
+  <text x="430" y="382" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Everything else about the two paths is equivalent — the same engine, the same options. This is the difference that decides.</text>
+</svg>
+
+*Figure 2 — The two drivers differ in one structural way: who owns the running job. On a laptop that is a detail; on a queue that restarts deployments it is the whole decision.*
+
 ## Step 3: Submit and monitor via the direct ODM CLI (subprocess)
 
 The CLI path collapses submission and monitoring into a single blocking call. You build the `docker run` argument vector, mount a `datasets` directory so the container can read `images/` and write results back to the host, and inspect the returned `CompletedProcess`. There is no task handle and no progress endpoint — the process either returns `0` with the outputs on the mounted volume, or a non-zero code with the diagnosis buried in the console tail.
@@ -229,6 +270,40 @@ def run_cli_blocks_parallel(datasets_dir: Path, names: list[str],
 ```
 
 The `max_parallel` cap is not optional on the CLI path: two `--pc-quality high` containers on a 32 GB host will race each other into the OOM killer. NodeODM makes the same guarantee by refusing to start a queued task until the running one frees resources, which is the operational reason teams running many jobs gravitate to the REST path even though the CLI is simpler for a single reconstruction.
+
+<svg viewBox="0 0 840 380" role="img" aria-labelledby="rty-t rty-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="rty-t">Which failures are worth retrying, and which are not</title>
+  <desc id="rty-d">A triage chart splitting job failures into three classes. Transient failures — a connection reset, a service still starting, a temporary disk-full — are retried with exponential backoff and usually succeed. Resource failures — an out-of-memory kill reported as exit 137 — are retried only after reducing the submodel size, because an identical retry will fail identically. Deterministic failures — an invalid option, a malformed control file, imagery that cannot align — are never retried, because the input has to change first. Each class carries the signal that identifies it.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="840" height="380" fill="var(--surface)"/>
+  <rect x="40" y="60" width="240" height="230" rx="10" fill="var(--surface)" stroke="var(--accent-green)" stroke-width="1.7"/>
+  <text x="160" y="92" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-green)">Transient</text>
+  <text x="160" y="122" text-anchor="middle" font-size="11.5" fill="var(--text)">connection reset</text>
+  <text x="160" y="142" text-anchor="middle" font-size="11.5" fill="var(--text)">service still starting</text>
+  <text x="160" y="162" text-anchor="middle" font-size="11.5" fill="var(--text)">transient disk-full</text>
+  <text x="160" y="200" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">retry with backoff</text>
+  <text x="160" y="224" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">2s, 4s, 8s, 16s — cap at 5</text>
+  <text x="160" y="258" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">usually succeeds unchanged</text>
+  <rect x="300" y="60" width="240" height="230" rx="10" fill="var(--surface)" stroke="var(--accent-gold)" stroke-width="1.7"/>
+  <text x="420" y="92" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-gold)">Resource</text>
+  <text x="420" y="122" text-anchor="middle" font-size="11.5" fill="var(--text)">exit 137 / SIGKILL</text>
+  <text x="420" y="142" text-anchor="middle" font-size="11.5" fill="var(--text)">container memory limit</text>
+  <text x="420" y="162" text-anchor="middle" font-size="11.5" fill="var(--text)">host swap thrash</text>
+  <text x="420" y="200" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">retry only after shrinking</text>
+  <text x="420" y="224" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">lower --split, then resubmit</text>
+  <text x="420" y="258" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">an identical retry fails identically</text>
+  <rect x="560" y="60" width="240" height="230" rx="10" fill="var(--surface)" stroke="var(--accent-red)" stroke-width="1.7"/>
+  <text x="680" y="92" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-red)">Deterministic</text>
+  <text x="680" y="122" text-anchor="middle" font-size="11.5" fill="var(--text)">unknown option</text>
+  <text x="680" y="142" text-anchor="middle" font-size="11.5" fill="var(--text)">malformed gcp_list.txt</text>
+  <text x="680" y="162" text-anchor="middle" font-size="11.5" fill="var(--text)">imagery cannot align</text>
+  <text x="680" y="200" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">never retry</text>
+  <text x="680" y="224" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">fail loudly, surface the log</text>
+  <text x="680" y="258" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">the input must change first</text>
+  <text x="420" y="330" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">A retry policy that does not classify is a slower way to reach the same failure.</text>
+  <text x="420" y="356" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Blind retries on the right-hand column are how a five-minute error becomes an overnight one.</text>
+</svg>
+
+*Figure 3 — Both drivers need retries; neither can classify a failure for you. The exit code and the last log line are enough to place a failure in one of these three columns, and that placement is the whole policy.*
 
 ## Comparison table
 

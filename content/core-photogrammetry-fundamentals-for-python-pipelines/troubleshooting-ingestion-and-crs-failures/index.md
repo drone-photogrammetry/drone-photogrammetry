@@ -35,6 +35,7 @@ This page fans out to the deep-dives that fix each failure class. Malformed GPS 
 <svg viewBox="0 0 820 360" role="img" aria-labelledby="tic-title tic-desc" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:auto;max-width:800px;margin:0 auto;font-family:inherit">
   <title id="tic-title">Diagnostic decision tree routing an ingestion or CRS symptom to its root cause and fix</title>
   <desc id="tic-desc">A decision tree. The root, an ingestion or CRS failure, branches into four detectable symptoms across a row. Symptom one is positions collapsing to Null Island, detected when latitude and longitude are both near zero, whose cause is malformed or missing EXIF GPS. Symptom two is a kilometre-scale horizontal offset, detected when the output envelope falls outside the project area of use, whose cause is an axis-order swap or a wrong EPSG code. Symptom three is heights off by twenty to forty metres, detected by comparing against a known geoid height, whose cause is vertical datum or geoid drift. Symptom four is a hard PROJ or CRS lookup crash, detected by a PROJ exception mentioning proj.db, whose cause is a PROJ_DATA path or a GDAL to PROJ build mismatch.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="820" height="360" fill="var(--surface)"/>
   <defs>
     <marker id="tic-head" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
   </defs>
@@ -170,6 +171,41 @@ def sensor_set(image_dir: Path) -> set[str]:
 
 If `sensor_set` returns more than one distinct camera, stop and separate the flight by model before anything else — the mixed-sensor handling in [structuring drone imagery for batch processing](https://www.dronephotogrammetry.org/core-photogrammetry-fundamentals-for-python-pipelines/structuring-drone-imagery-for-batch-processing/) is the correct fix, and no amount of CRS tuning will rescue a bundle built from two cameras. If the sensor is uniform but coordinates are missing, zeroed, or hemisphere-flipped, hand the frame to the [EXIF GPS validation routine](https://www.dronephotogrammetry.org/core-photogrammetry-fundamentals-for-python-pipelines/setting-up-opendronemap-with-python/how-to-validate-exif-gps-data-before-processing/), which enumerates every GPS failure code.
 
+<svg viewBox="0 0 860 400" role="img" aria-labelledby="dtree-t dtree-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="dtree-t">Separating a metadata fault from a projection fault in two questions</title>
+  <desc id="dtree-d">A two-question triage. The first question asks whether the coordinates are wrong by a large amount, thousands of kilometres or landing at the origin. If yes, the fault is in reading the metadata — EXIF parsing, axis order or a dropped hemisphere reference — and the fix is at ingest. If no, the second question asks whether the offset is roughly constant across the whole survey. A constant offset points at a datum or geoid problem, while an offset that varies across the block points at the reconstruction geometry rather than at the coordinates. Each leaf names the page that covers the fix.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="400" fill="var(--surface)"/>
+  <defs>
+    <marker id="dt-a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
+  </defs>
+  <polygon points="240,30 420,86 240,142 60,86" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="240" y="82" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">wrong by kilometres,</text>
+  <text x="240" y="100" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">or sitting at (0, 0)?</text>
+  <line x1="424" y1="86" x2="516" y2="86" stroke="currentColor" stroke-width="1.5" marker-end="url(#dt-a)"/>
+  <text x="470" y="76" text-anchor="middle" font-size="11" font-weight="700" fill="var(--accent-green)">yes</text>
+  <rect x="520" y="52" width="300" height="70" rx="9" fill="var(--surface)" stroke="var(--accent-red)" stroke-width="1.6"/>
+  <text x="670" y="80" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">metadata fault — fix at ingest</text>
+  <text x="670" y="102" text-anchor="middle" font-size="11.5" fill="var(--text)">EXIF parse · axis order · hemisphere ref</text>
+  <line x1="240" y1="142" x2="240" y2="176" stroke="currentColor" stroke-width="1.5" marker-end="url(#dt-a)"/>
+  <text x="252" y="166" text-anchor="start" font-size="11" font-weight="700" fill="var(--text-soft)">no</text>
+  <polygon points="240,178 420,234 240,290 60,234" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="240" y="230" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">is the offset the same</text>
+  <text x="240" y="248" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">everywhere in the block?</text>
+  <path d="M424,234 H470 V203" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#dt-a)"/>
+  <text x="486" y="228" text-anchor="middle" font-size="11" font-weight="700" fill="var(--accent-green)">yes</text>
+  <rect x="520" y="168" width="300" height="70" rx="9" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.6"/>
+  <text x="670" y="196" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">datum or geoid fault</text>
+  <text x="670" y="218" text-anchor="middle" font-size="11.5" fill="var(--text)">missing grid · wrong vertical datum</text>
+  <path d="M424,262 H470 V297" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#dt-a)"/>
+  <text x="486" y="278" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text-soft)">no</text>
+  <rect x="520" y="278" width="300" height="70" rx="9" fill="var(--surface)" stroke="var(--accent-gold)" stroke-width="1.6"/>
+  <text x="670" y="306" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">geometry fault, not coordinates</text>
+  <text x="670" y="328" text-anchor="middle" font-size="11.5" fill="var(--text)">control layout · distortion · weak block</text>
+  <text x="430" y="382" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Two questions, answerable from the coordinates alone, split three failure families that have nothing in common.</text>
+</svg>
+
+*Figure 2 — Almost every ingestion or CRS complaint resolves into one of three families, and the split is decided by magnitude and uniformity — both of which are measurable before any tool is opened.*
+
 ## Step 3: Interrogate and reconcile the CRS metadata
 
 Once the EXIF is trusted, the remaining failures are coordinate-system failures: an ambiguous or wrong EPSG code, a swapped axis order, or a vertical datum mismatch. Interrogate the declared CRS directly — do not assume the number on the deliverable spec is the number in the file. The routine below parses the CRS, reports whether it is geographic or projected, prints the authority-declared axis order (the source of the classic easting/northing swap), and surfaces the area of use so an out-of-envelope output is caught as a wrong-zone error rather than a mystery.
@@ -231,6 +267,34 @@ def dispatch(symptom: Symptom) -> str:
 ```
 
 The value of the enum is that it forces you to *name* the failure before acting, which is what stops the common anti-pattern of re-running the whole reconstruction hoping a defect resolves itself. Each route corresponds to exactly one linked page below.
+
+<svg viewBox="0 0 860 360" role="img" aria-labelledby="env-t env-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="env-t">The environment facts that must be captured with a reproduction</title>
+  <desc id="env-d">A record card listing the facts that determine whether a CRS or ingestion failure reproduces. It names the PROJ version and its data directory, the GDAL version, whether PROJ network access is enabled, the list of installed transformation grids, the rasterio and pyproj versions, and the locale, which affects decimal separators in some parsers. Beside it, a short note explains that a bug report without these is not reproducible, because two of them can differ between a developer machine and a container built from the same requirements file.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="360" fill="var(--surface)"/>
+  <rect x="50" y="46" width="440" height="264" rx="10" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.6"/>
+  <text x="270" y="78" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--primary-700)">capture with every reproduction</text>
+  <g font-size="12" fill="var(--text)">
+    <text x="80" y="112" text-anchor="start">pyproj.proj_version_str</text>
+    <text x="80" y="140" text-anchor="start">pyproj.datadir.get_data_dir()</text>
+    <text x="80" y="168" text-anchor="start">rasterio.__gdal_version__</text>
+    <text x="80" y="196" text-anchor="start">PROJ_NETWORK — on or off</text>
+    <text x="80" y="224" text-anchor="start">installed grid files (name and size)</text>
+    <text x="80" y="252" text-anchor="start">pyproj / rasterio package versions</text>
+    <text x="80" y="280" text-anchor="start">LC_NUMERIC — decimal separator</text>
+  </g>
+  <text x="670" y="92" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">Why each one matters</text>
+  <text x="670" y="126" text-anchor="middle" font-size="11.5" fill="var(--text)">The data directory decides which</text>
+  <text x="670" y="146" text-anchor="middle" font-size="11.5" fill="var(--text)">transformation is even available.</text>
+  <text x="670" y="180" text-anchor="middle" font-size="11.5" fill="var(--text)">Network access decides whether a</text>
+  <text x="670" y="200" text-anchor="middle" font-size="11.5" fill="var(--text)">missing grid is fetched or skipped.</text>
+  <text x="670" y="234" text-anchor="middle" font-size="11.5" fill="var(--text)">Locale decides whether "48,14"</text>
+  <text x="670" y="254" text-anchor="middle" font-size="11.5" fill="var(--text)">parses as one number or two.</text>
+  <text x="670" y="292" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-gold)">Two of these differ routinely between</text>
+  <text x="670" y="312" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-gold)">a laptop and its own container.</text>
+</svg>
+
+*Figure 3 — A CRS bug that "cannot be reproduced" is usually a bug that was reproduced against a different PROJ data directory. These seven lines make the difference between a report and a repro.*
 
 ## Symptom-signature table
 

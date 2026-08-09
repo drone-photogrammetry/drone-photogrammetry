@@ -58,15 +58,12 @@ module.exports = function (eleventyConfig) {
     '<div class="table-wrap" tabindex="0" role="region" aria-label="Table">\n<table>\n';
   md.renderer.rules.table_close = () => "</table>\n</div>\n";
 
-  // Custom fenced-code renderer: mermaid passthrough + Prism syntax highlighting.
+  // Custom fenced-code renderer: Prism syntax highlighting. Diagrams are
+  // hand-authored inline SVG in the markdown, so there is no diagram runtime.
   md.renderer.rules.fence = (tokens, idx) => {
     const token = tokens[idx];
     const info = (token.info || "").trim().split(/\s+/)[0].toLowerCase();
     const code = token.content;
-
-    if (info === "mermaid") {
-      return `<pre class="mermaid">${md.utils.escapeHtml(code)}</pre>\n`;
-    }
 
     const lang = PRISM_ALIASES[info] || info;
     let highlighted;
@@ -117,10 +114,6 @@ module.exports = function (eleventyConfig) {
   eleventyConfig.addPassthroughCopy({ "assets/icons/favicon.ico": "favicon.ico" });
   eleventyConfig.addPassthroughCopy("sw.js");
   eleventyConfig.addPassthroughCopy("551657592317e41fcc5e2189ef973866.txt");
-  // Vendored libraries (kept local — no external CDNs).
-  eleventyConfig.addPassthroughCopy({
-    "node_modules/mermaid/dist/mermaid.min.js": "assets/vendor/mermaid.min.js",
-  });
   // KaTeX math is rendered server-side at build time; only its stylesheet and
   // web fonts are needed at runtime (no client KaTeX JS).
   eleventyConfig.addPassthroughCopy({

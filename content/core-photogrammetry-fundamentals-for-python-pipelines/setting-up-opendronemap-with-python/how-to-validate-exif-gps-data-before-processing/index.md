@@ -1,3 +1,13 @@
+---
+title: "How to Validate EXIF GPS Data Before Processing"
+description: "Decode EXIF GPS rationals correctly, apply the hemisphere reference, and gate a batch on a mission bounding box before any reconstruction time is spent."
+slug: how-to-validate-exif-gps-data-before-processing
+type: howto
+breadcrumb: "Validate EXIF GPS"
+datePublished: 2026-06-01
+dateModified: 2026-08-09
+---
+
 # How to Validate EXIF GPS Data Before Processing
 
 If a reconstruction job suddenly collapses every camera to a single point off the coast of West Africa, produces a kilometre-wide georeferencing offset, or aborts during bundle adjustment with a divergence warning, the root cause is almost always malformed EXIF GPS metadata that entered the pipeline unchecked. Validating EXIF GPS data before processing is the deterministic gate that stops null coordinates, flipped hemispheres, and miscast rational numbers from reaching the structure-from-motion stage. This page shows the exact symptom each failure produces, a minimal Python routine that catches all of them, and the escalation path when the imagery itself cannot be salvaged.
@@ -15,6 +25,7 @@ Because metadata integrity directly governs whether bundle adjustment converges,
 <svg viewBox="0 0 760 560" role="img" aria-label="EXIF GPS validation flow. A raw drone image is read for its GPS sub-IFD at tag 0x8825. If the sub-IFD or the latitude and longitude tags are missing, the frame is rejected to a fallback branch. Otherwise the degree-minute-second rationals are converted to decimal degrees, the hemisphere reference tags apply the sign, and the coordinate passes a Null Island and out-of-bounds gate. A frame that fails this gate is also rejected to the fallback branch. A frame that passes becomes a validated coordinate handed to structure-from-motion ingestion. The fallback branch offers stripping GPS for a relative reconstruction, injecting an RTK or PPK log, or a manual ground-control override." xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
   <title>Validating EXIF GPS before structure-from-motion</title>
   <desc>A vertical pipeline reads the GPS sub-IFD (0x8825), converts DMS rationals to decimal degrees, applies the hemisphere reference, and gates on Null Island and out-of-bounds. Two reject points branch sideways into a fallback recovery box (strip GPS, inject RTK/PPK, manual GCP override); survivors reach validated-coordinate ingestion.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="760" height="560" fill="var(--surface)"/>
   <defs>
     <marker id="gps-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto-start-reverse">
       <path d="M1.5,1.5 L8.5,5 L1.5,8.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
@@ -109,6 +120,40 @@ def validate_gps(path: Path) -> tuple[float, float] | None:
 
 The key design choice is that `validate_gps` returns `None` for *any* unusable image rather than raising — callers branch on the return value, and a single corrupt frame never aborts a batch. Map each `None` path to the failure code in the comment when you need a per-image reason for the rejection.
 
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="dms-t dms-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="dms-t">From EXIF rationals to a signed decimal degree</title>
+  <desc id="dms-d">A left-to-right decoding chain. The EXIF GPSLatitude tag holds three rational numbers — degrees, minutes and seconds — each stored as a numerator and denominator pair. These are converted to floats and combined as degrees plus minutes over sixty plus seconds over three thousand six hundred. A separate tag, GPSLatitudeRef, holds a single letter that supplies the sign: north and east are positive, south and west negative. Two failure branches are drawn: treating the first rational as the whole coordinate, which lands the frame near the equator, and ignoring the reference letter, which mirrors the survey into the wrong hemisphere.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <defs>
+    <marker id="dm-a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
+  </defs>
+  <rect x="40" y="60" width="220" height="96" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="150" y="88" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">GPS GPSLatitude</text>
+  <text x="150" y="112" text-anchor="middle" font-size="11.5" fill="var(--text)">(48/1, 8/1, 2934/100)</text>
+  <text x="150" y="134" text-anchor="middle" font-size="11.5" fill="var(--text)">three rationals — not degrees</text>
+  <line x1="264" y1="108" x2="316" y2="108" stroke="currentColor" stroke-width="1.6" marker-end="url(#dm-a)"/>
+  <rect x="320" y="60" width="240" height="96" rx="9" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.6"/>
+  <text x="440" y="88" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">d + m/60 + s/3600</text>
+  <text x="440" y="112" text-anchor="middle" font-size="11.5" fill="var(--text)">48 + 0.1333 + 0.00815</text>
+  <text x="440" y="134" text-anchor="middle" font-size="11.5" fill="var(--text)">= 48.14148°</text>
+  <line x1="564" y1="108" x2="616" y2="108" stroke="currentColor" stroke-width="1.6" marker-end="url(#dm-a)"/>
+  <rect x="620" y="60" width="200" height="96" rx="9" fill="var(--surface)" stroke="var(--accent-green)" stroke-width="1.7"/>
+  <text x="720" y="88" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">signed decimal</text>
+  <text x="720" y="112" text-anchor="middle" font-size="11.5" fill="var(--text)">Ref 'N' → +48.14148</text>
+  <text x="720" y="134" text-anchor="middle" font-size="11.5" fill="var(--text)">Ref 'S' → −48.14148</text>
+  <rect x="40" y="212" width="360" height="88" rx="9" fill="var(--surface)" stroke="var(--accent-red)" stroke-width="1.6"/>
+  <text x="220" y="240" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-red)">Failure A — first rational used alone</text>
+  <text x="220" y="264" text-anchor="middle" font-size="11.5" fill="var(--text)">48.0 instead of 48.14148</text>
+  <text x="220" y="286" text-anchor="middle" font-size="11.5" fill="var(--text)">every frame shifted ~16 km north</text>
+  <rect x="440" y="212" width="380" height="88" rx="9" fill="var(--surface)" stroke="var(--accent-red)" stroke-width="1.6"/>
+  <text x="630" y="240" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-red)">Failure B — reference letter dropped</text>
+  <text x="630" y="264" text-anchor="middle" font-size="11.5" fill="var(--text)">a southern-hemisphere survey mirrors north</text>
+  <text x="630" y="286" text-anchor="middle" font-size="11.5" fill="var(--text)">internally consistent, entirely wrong place</text>
+  <text x="430" y="340" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Neither failure raises an exception, and both produce coordinates that are perfectly valid — just not the ones the aircraft flew.</text>
+</svg>
+
+*Figure 2 — Two tags are needed to recover one number, and the second one is a single letter that is easy to ignore. Both failure modes below the chain are silent, which is why the bounding-box assertion exists.*
+
 ## Edge-case matrix
 
 These are the input variants that production UAV datasets actually contain, the symptom each one produces downstream, and how the routine above handles it.
@@ -170,6 +215,34 @@ def batch_validate(image_dir: Path, report_csv: Path,
 ```
 
 Tighten `LAT_BOX` and `LON_BOX` to the actual survey extent (for example a 1° box around the project centroid) and the wrapper will reject the hemisphere-flip case that EXIF alone cannot. The `min_valid_ratio` gate is the one that saves compute: a flight where GPS logging silently failed aborts in seconds instead of after hours of feature extraction. Mirror this acceptance ratio against ODM's `--gps-accuracy` weighting when you align coordinate handling with [managing coordinate reference systems in GDAL](https://www.dronephotogrammetry.org/core-photogrammetry-fundamentals-for-python-pipelines/managing-coordinate-reference-systems-in-gdal/), and feed the same validated image list to the [flight overlap validation routine](https://www.dronephotogrammetry.org/core-photogrammetry-fundamentals-for-python-pipelines/calculating-optimal-flight-overlap-for-python-processing/) before submitting any job.
+
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="gt-t gt-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="gt-t">Four position defects a bounding-box check catches, and one it does not</title>
+  <desc id="gt-d">A plan view of a survey area with the expected mission envelope drawn as a rectangle. Inside it, a dense regular grid of valid camera positions. Outside it, four defect groups are marked: a cluster at the origin where GPS was missing and zeros were written; a mirrored group in the opposite hemisphere from a dropped reference letter; a single stray hundreds of kilometres away from a corrupt record; and a shifted copy of the whole grid offset by a constant, which lands outside the envelope only if the envelope is tight. A fifth defect, a small constant bias of a couple of metres, is drawn inside the envelope and labelled as invisible to this check.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <path d="M300,90 H600 V270 H300 Z" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.8"/>
+  <text x="450" y="76" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--primary-700)">expected mission envelope</text>
+  <g fill="var(--accent-green)">
+    <circle cx="330" cy="120" r="3"/><circle cx="380" cy="120" r="3"/><circle cx="430" cy="120" r="3"/><circle cx="480" cy="120" r="3"/><circle cx="530" cy="120" r="3"/><circle cx="570" cy="120" r="3"/>
+    <circle cx="330" cy="170" r="3"/><circle cx="380" cy="170" r="3"/><circle cx="430" cy="170" r="3"/><circle cx="480" cy="170" r="3"/><circle cx="530" cy="170" r="3"/><circle cx="570" cy="170" r="3"/>
+    <circle cx="330" cy="220" r="3"/><circle cx="380" cy="220" r="3"/><circle cx="430" cy="220" r="3"/><circle cx="480" cy="220" r="3"/><circle cx="530" cy="220" r="3"/><circle cx="570" cy="220" r="3"/>
+  </g>
+  <g fill="var(--accent-red)">
+    <circle cx="90" cy="330" r="4"/><circle cx="98" cy="336" r="4"/><circle cx="84" cy="338" r="4"/>
+    <circle cx="700" cy="330" r="4"/><circle cx="740" cy="322" r="4"/><circle cx="770" cy="336" r="4"/>
+    <circle cx="790" cy="110" r="5"/>
+    <circle cx="170" cy="150" r="3"/><circle cx="210" cy="150" r="3"/><circle cx="170" cy="190" r="3"/><circle cx="210" cy="190" r="3"/>
+  </g>
+  <text x="90" y="360" text-anchor="middle" font-size="11" font-weight="650" fill="var(--accent-red)">(0, 0) — missing GPS</text>
+  <text x="736" y="360" text-anchor="middle" font-size="11" font-weight="650" fill="var(--accent-red)">hemisphere mirror</text>
+  <text x="790" y="94" text-anchor="middle" font-size="11" font-weight="650" fill="var(--accent-red)">corrupt record</text>
+  <text x="190" y="222" text-anchor="middle" font-size="11" font-weight="650" fill="var(--accent-red)">constant offset</text>
+  <circle cx="470" cy="248" r="3" fill="var(--accent-gold)"/>
+  <text x="470" y="292" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--accent-gold)">a 2 m bias sits inside the envelope</text>
+  <text x="470" y="312" text-anchor="middle" font-size="11" fill="var(--text-soft)">this check cannot see it — that is what control points are for</text>
+</svg>
+
+*Figure 3 — A bounding-box assertion is cheap and catches everything gross. It is deliberately not an accuracy check: the errors that matter to a survey are smaller than the box, and they are measured against ground control instead.*
 
 ## Acceptance thresholds
 

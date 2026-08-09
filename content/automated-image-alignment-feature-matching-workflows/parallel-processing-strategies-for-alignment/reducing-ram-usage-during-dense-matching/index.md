@@ -35,9 +35,10 @@ The `0.75` reserves 25% headroom for OS paging, the page cache that the densifie
 <svg viewBox="0 0 760 360" role="img" aria-label="Peak RAM comparison between two densification strategies against a fixed physical RAM ceiling. The left bar, an unpartitioned block, rises far past the dashed physical RAM line into a red OOM kill zone, so the process is killed. The right bar, tiled work with capped workers, is built from three stacked segments — each one worker holding a 4 GB per-tile working set — and its top sits below the RAM line, leaving a labelled 25 percent headroom gap reserved for the OS page cache, file I/O, and the garbage collector." xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:760px;display:block;margin:1.5rem auto;">
   <title>Peak resident memory: unpartitioned block versus tiled, worker-capped densification</title>
   <desc>Two vertical bars share a baseline and a dashed horizontal physical RAM ceiling. The left bar, an unpartitioned block, overshoots the ceiling into a red OOM kill zone and is terminated by the kernel. The right bar is composed of three stacked worker segments, each a 4 GB per-tile working set, whose combined height stays below the ceiling; the gap between the bar top and the ceiling is annotated as 25 percent headroom for OS paging, the densifier's page cache, and Python garbage collection.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="760" height="360" fill="var(--surface)"/>
   <defs>
     <pattern id="oomhatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-      <line x1="0" y1="0" x2="0" y2="8" stroke="#d6453f" stroke-width="2"/>
+      <line x1="0" y1="0" x2="0" y2="8" stroke="var(--accent-red)" stroke-width="2"/>
     </pattern>
   </defs>
   <g font-family="sans-serif" font-size="12" fill="currentColor">
@@ -51,8 +52,8 @@ The `0.75` reserves 25% headroom for OS paging, the page cache that the densifie
     <!-- below-ceiling body -->
     <rect x="150" y="120" width="160" height="180" fill="currentColor" fill-opacity="0.10" stroke="currentColor" stroke-width="1.5"/>
     <!-- OOM overshoot above ceiling -->
-    <rect x="150" y="46" width="160" height="74" fill="url(#oomhatch)" stroke="#d6453f" stroke-width="1.5"/>
-    <rect x="150" y="46" width="160" height="74" fill="#d6453f" fill-opacity="0.12"/>
+    <rect x="150" y="46" width="160" height="74" fill="url(#oomhatch)" stroke="var(--accent-red)" stroke-width="1.5"/>
+    <rect x="150" y="46" width="160" height="74" fill="var(--accent-red)" fill-opacity="0.12"/>
     <text x="230" y="38" text-anchor="middle" font-size="11" font-weight="bold">OOM kill zone</text>
     <text x="230" y="86" text-anchor="middle" font-size="11">peak RSS &gt; RAM</text>
     <text x="230" y="200" text-anchor="middle" font-weight="bold">Unpartitioned</text>
@@ -139,6 +140,38 @@ Three lines carry the whole result. `safe_worker_count` ties concurrency to *cur
 
 A `2000 × 2000` pixel tile with 10% overlap is the workable default. Pair it with a tiered quality pass — run `medium` (or `low`) first to validate geometry and locate low-texture zones such as water or uniform asphalt, then re-run only the validated regions of interest at `high`. This avoids paying the high-quality memory and time cost on the entire block and typically cuts total processing time by 40–60%. The tiering is the densification counterpart of the spatial split described in the [dataset-splitting routine](https://www.dronephotogrammetry.org/automated-image-alignment-feature-matching-workflows/optimizing-bundle-adjustment-with-python/python-script-to-split-large-datasets-for-processing/).
 
+<svg viewBox="0 0 840 380" role="img" aria-labelledby="disp-t disp-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="disp-t">Admission control in the memory-bounded dispatcher</title>
+  <desc id="disp-d">A state machine with four states. From idle, the dispatcher measures free memory and moves to admit if the next task's estimated footprint fits within the reserve, or to hold if it does not. From admit it moves to running, and on completion returns to idle with the footprint released. From hold it waits for a running task to finish and then re-measures, returning to the decision rather than queueing blindly. A note states that the estimate is per task and measured, not assumed, and that the reserve exists so the operating system itself is never squeezed.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="840" height="380" fill="var(--surface)"/>
+  <defs>
+    <marker id="ds-a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
+  </defs>
+  <rect x="50" y="150" width="170" height="70" rx="10" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="135" y="180" text-anchor="middle" font-size="13" font-weight="650" fill="var(--text)">IDLE</text>
+  <text x="135" y="200" text-anchor="middle" font-size="11.5" fill="var(--text)">measure free RAM</text>
+  <polygon points="352,120 472,185 352,250 232,185" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.6"/>
+  <text x="352" y="180" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">fits in budget</text>
+  <text x="352" y="198" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">minus reserve?</text>
+  <line x1="228" y1="185" x2="206" y2="185" stroke="currentColor" stroke-width="1.5" marker-end="url(#ds-a)"/>
+  <rect x="560" y="60" width="230" height="76" rx="10" fill="var(--surface)" stroke="var(--accent-green)" stroke-width="1.6"/>
+  <text x="675" y="90" text-anchor="middle" font-size="13" font-weight="650" fill="var(--text)">ADMIT → RUNNING</text>
+  <text x="675" y="112" text-anchor="middle" font-size="11.5" fill="var(--text)">footprint charged to the pool</text>
+  <rect x="560" y="238" width="230" height="76" rx="10" fill="var(--surface)" stroke="var(--accent-gold)" stroke-width="1.6"/>
+  <text x="675" y="268" text-anchor="middle" font-size="13" font-weight="650" fill="var(--text)">HOLD</text>
+  <text x="675" y="290" text-anchor="middle" font-size="11.5" fill="var(--text)">wait for a completion, re-measure</text>
+  <path d="M476,168 H556" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#ds-a)"/>
+  <path d="M476,202 H556" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#ds-a)"/>
+  <text x="516" y="158" text-anchor="middle" font-size="11" font-weight="700" fill="var(--accent-green)">yes</text>
+  <text x="516" y="224" text-anchor="middle" font-size="11" font-weight="700" fill="var(--accent-gold)">no</text>
+  <path d="M675,318 V344 H135 V228" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#ds-a)"/>
+  <path d="M675,52 V30 H135 V142" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#ds-a)"/>
+  <text x="405" y="22" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--text-soft)">on completion, release the footprint</text>
+  <text x="405" y="366" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--text-soft)">re-measure rather than queue blindly — the estimate ages</text>
+</svg>
+
+*Figure 2 — The dispatcher never asks "is there a free core?" It asks "will this task's measured footprint still fit once the reserve is protected?", which is the only question that prevents an out-of-memory kill.*
+
 ## Edge-case matrix
 
 The dispatcher must degrade predictably, not silently, when inputs are hostile. Each row is a condition the routine above is built to survive.
@@ -151,6 +184,47 @@ The dispatcher must degrade predictably, not silently, when inputs are hostile. 
 | C-extension leak across tiles | RSS creeps until OOM mid-batch | `maxtasksperchild=1` forces full teardown after each tile |
 | One tile fails (low texture / no parallax) | `pool.map` aborts the whole block | `run_tile` catches `CalledProcessError`, returns `False`, batch continues |
 | Fusion peak exceeds RAM despite caps | hard OOM kill, no recovery | 16 GB swap as a slow safety net; keep `vm.swappiness` at 10–30 |
+
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="dm-t dm-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="dm-t">Where the memory goes during dense matching</title>
+  <desc id="dm-d">A stacked breakdown of resident memory for one dense-matching task at three window sizes: five, seven and nine pixels. Four components are stacked in each column: the two rectified source images, which stay constant; the cost volume, which grows steeply with window size and dominates at nine pixels; the disparity and confidence buffers, which grow modestly; and library overhead, which is constant. A dashed line marks the per-task budget, which the nine-pixel column exceeds entirely because of the cost volume.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <line x1="110" y1="88" x2="790" y2="88" stroke="var(--accent-gold)" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="790" y="80" text-anchor="end" font-size="11.5" font-weight="700" fill="var(--accent-gold)">per-task budget</text>
+  <line x1="110" y1="56" x2="110" y2="300" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <line x1="110" y1="300" x2="790" y2="300" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <!-- window 5 -->
+  <rect x="180" y="264" width="110" height="36" fill="var(--primary)"/>
+  <rect x="180" y="214" width="110" height="50" fill="var(--accent-violet)"/>
+  <rect x="180" y="192" width="110" height="22" fill="var(--accent-green)"/>
+  <rect x="180" y="176" width="110" height="16" fill="var(--border-strong)"/>
+  <text x="235" y="322" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">window 5</text>
+  <!-- window 7 -->
+  <rect x="380" y="264" width="110" height="36" fill="var(--primary)"/>
+  <rect x="380" y="152" width="110" height="112" fill="var(--accent-violet)"/>
+  <rect x="380" y="122" width="110" height="30" fill="var(--accent-green)"/>
+  <rect x="380" y="106" width="110" height="16" fill="var(--border-strong)"/>
+  <text x="435" y="322" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">window 7</text>
+  <!-- window 9 -->
+  <rect x="580" y="264" width="110" height="36" fill="var(--primary)"/>
+  <rect x="580" y="96" width="110" height="168" fill="var(--accent-violet)"/>
+  <rect x="580" y="60" width="110" height="36" fill="var(--accent-green)"/>
+  <text x="635" y="322" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">window 9</text>
+  <text x="635" y="50" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--accent-red)">over budget</text>
+  <!-- legend -->
+  <g font-size="11.5" fill="var(--text)">
+    <rect x="110" y="344" width="14" height="14" rx="3" fill="var(--accent-violet)"/>
+    <text x="130" y="356" text-anchor="start">cost volume</text>
+    <rect x="248" y="344" width="14" height="14" rx="3" fill="var(--accent-green)"/>
+    <text x="268" y="356" text-anchor="start">disparity + confidence</text>
+    <rect x="440" y="344" width="14" height="14" rx="3" fill="var(--primary)"/>
+    <text x="460" y="356" text-anchor="start">rectified image pair</text>
+    <rect x="626" y="344" width="14" height="14" rx="3" fill="var(--border-strong)"/>
+    <text x="646" y="356" text-anchor="start">library overhead</text>
+  </g>
+</svg>
+
+*Figure 3 — Only one of the four components responds to the window parameter, and it is the one that dominates. That is why halving the window buys far more headroom than halving the image size, and why the other three are not worth optimising first.*
 
 ## Verifying the ceiling holds
 

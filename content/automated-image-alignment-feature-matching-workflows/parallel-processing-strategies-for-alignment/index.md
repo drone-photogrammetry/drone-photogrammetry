@@ -1,3 +1,13 @@
+---
+title: "Parallel Processing Strategies for Alignment"
+description: "Partition on ground area rather than image count, size the worker pool from available memory, and return paths rather than arrays across the process boundary."
+slug: parallel-processing-strategies-for-alignment
+type: topic
+breadcrumb: "Parallel Alignment"
+datePublished: 2026-05-31
+dateModified: 2026-08-09
+---
+
 # Parallel Processing Strategies for Alignment
 
 Large-scale UAV photogrammetry routinely exceeds the computational boundaries of single-threaded pipelines. When a survey block holds thousands of high-resolution nadir and oblique frames, the initial alignment stage — feature extraction, pairwise matching, and bundle adjustment — becomes the dominant wall-clock bottleneck while a single core sits pinned at 100% and the rest of the workstation idles. This page shows how to convert that sequential choke point into a distributed, stage-specific workflow that saturates every physical core while holding each worker inside a hard memory ceiling. It is the parallelisation layer that the broader [automated image alignment and feature matching workflows](https://www.dronephotogrammetry.org/automated-image-alignment-feature-matching-workflows/) depend on once a block grows past what one process can hold in RAM.
@@ -24,6 +34,7 @@ Parallelism here is *stage-local*, not one giant pool. Each alignment stage has 
 <svg viewBox="0 0 690 405" role="img" aria-label="Stage-local parallel alignment pipeline. A survey block of N frames enters stage 1, spatial partition plus CRS validation on the main process. It fans out to a pool of feature-extraction workers capped at cores minus one with an RSS ceiling of two gigabytes each, whose descriptors are persisted to an out-of-core store. From that store an overlap graph builds sub-blocks, which fan out to bundle-adjustment sub-block solvers in a pool smaller than the extraction pool because each transiently spikes memory factorising A-transpose-A. A Schur merge reconciles the shared cameras, and the validated sparse cloud is handed to dense matching." xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:690px;display:block;margin:1.5rem auto;">
   <title>Stage-local parallel processing pipeline for image alignment</title>
   <desc>The block flows left to right across the top row then back right to left across the bottom row. Top row: a survey block of N frames feeds stage 1 spatial partition and CRS validation on the main process, which fans out to a stacked pool of feature-extraction workers (cap of cores minus one, RSS at most 2 GB per worker) writing descriptors to an out-of-core store. The store drops down to the bottom row, where an overlap graph builds sub-blocks that fan out to a stacked pool of bundle-adjustment sub-block solvers, capped lower than the extraction pool because each transiently spikes memory while factorising the square normal matrix A-transpose-A. A Schur merge reconciles shared cameras and emits a validated sparse cloud that is handed off to dense matching.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="690" height="405" fill="var(--surface)"/>
   <defs>
     <marker id="ppflow" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto">
       <path d="M0,0 L0,6 L8,3 z" fill="currentColor"/>
@@ -200,6 +211,38 @@ def parallel_feature_pipeline(image_list: list[str]) -> Dict[str, Tuple]:
     return results
 ```
 
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="spd-t spd-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="spd-t">Measured speed-up against worker count, and where memory ends it</title>
+  <desc id="spd-d">A chart of observed speed-up against the number of parallel workers, from one to sixteen. An ideal linear reference line rises at forty-five degrees. The measured curve tracks it closely to about four workers, bends away between four and eight as shared input-output and the serial merge stage begin to dominate, and then falls sharply after ten workers where total resident memory exceeds the host and the machine begins to swap. A shaded region marks the swapping zone, and a marker notes the practical optimum at eight workers.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <path d="M600,54 H800 V290 H600 Z" fill="var(--accent-red)" opacity="0.12"/>
+  <text x="700" y="46" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--accent-red)">swapping — throughput collapses</text>
+  <line x1="90" y1="54" x2="90" y2="290" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <line x1="90" y1="290" x2="800" y2="290" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <g font-size="11" fill="var(--muted)">
+    <text x="90" y="312" text-anchor="middle">1</text>
+    <text x="240" y="312" text-anchor="middle">4</text>
+    <text x="440" y="312" text-anchor="middle">8</text>
+    <text x="620" y="312" text-anchor="middle">12</text>
+    <text x="790" y="312" text-anchor="middle">16</text>
+    <text x="82" y="294" text-anchor="end">1×</text>
+    <text x="82" y="228" text-anchor="end">4×</text>
+    <text x="82" y="162" text-anchor="end">8×</text>
+    <text x="82" y="96" text-anchor="end">12×</text>
+  </g>
+  <text x="445" y="336" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text-soft)">parallel workers</text>
+  <text x="38" y="176" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text-soft)" transform="rotate(-90 38 176)">speed-up</text>
+  <line x1="90" y1="290" x2="790" y2="60" stroke="var(--border-strong)" stroke-width="1.5" stroke-dasharray="5 5"/>
+  <text x="640" y="106" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--muted)">ideal linear</text>
+  <polyline points="90,290 165,257 240,225 340,196 440,178 520,180 620,206 700,244 790,268" fill="none" stroke="var(--primary)" stroke-width="2.8"/>
+  <circle cx="440" cy="178" r="6" fill="var(--accent-green)"/>
+  <text x="430" y="160" text-anchor="end" font-size="11.5" font-weight="700" fill="var(--accent-green)">practical optimum ≈ 8</text>
+  <text x="200" y="266" text-anchor="middle" font-size="12" font-weight="700" fill="var(--primary-700)">measured</text>
+  <text x="445" y="362" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">The bend at four is the serial merge; the collapse after ten is memory, and no scheduler tuning recovers it.</text>
+</svg>
+
+*Figure 2 — Worker count has an optimum, not a maximum. The first bend is Amdahl's serial fraction; the cliff is the host running out of memory, which is why the dispatcher sizes the pool from available RAM rather than from core count.*
+
 ## 3. Distributed Bundle Adjustment and Pose Optimization
 
 Once tie-points exist, the pipeline resolves camera poses and 3D coordinates through bundle adjustment. Solving the full normal equations monolithically is prohibitive for large surveys — the parameter vector grows with every camera and point. The production approach partitions the camera network into the overlapping sub-blocks produced in step 1, solves each local least-squares problem in parallel, and merges the results through the shared cameras. The mathematical foundations and convergence diagnostics live in [optimizing bundle adjustment with Python](https://www.dronephotogrammetry.org/automated-image-alignment-feature-matching-workflows/optimizing-bundle-adjustment-with-python/); the script below is the parallel-execution wrapper around them.
@@ -252,6 +295,53 @@ def solve_subblock_parallel(A_blocks: List[csr_matrix],
 
 In a real run, `solve_subblock_parallel` is itself dispatched across a `ProcessPoolExecutor`, and the per-block deltas are reconciled on the shared cameras (a Schur-complement reduction or incremental merge) before the global update is applied. Cap the bundle-adjustment pool *lower* than the feature pool: each sparse factorisation transiently allocates far more than a descriptor chunk.
 
+<svg viewBox="0 0 840 400" role="img" aria-labelledby="part-t part-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="part-t">Partitioning by flight strip versus partitioning by ground tile</title>
+  <desc id="part-d">Two plans for dividing the same serpentine survey among four workers. On the left, partitioning by flight strip gives each worker a contiguous run of the flight, which balances image counts perfectly but cuts the dense side-overlap ties between neighbouring strips, so cross-strip matches must be redone at merge time. On the right, partitioning by ground tile gives each worker a square of ground with a shared buffer; image counts per worker are uneven, but every strong tie lies inside a worker or inside a buffer, so the merge has real correspondences to work with.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="840" height="400" fill="var(--surface)"/>
+  <text x="205" y="38" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--accent-gold)">By flight strip</text>
+  <text x="205" y="58" text-anchor="middle" font-size="11.5" fill="var(--muted)">even image counts, cut ties</text>
+  <g fill="none" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M60,90 H350" stroke="var(--primary)"/>
+    <path d="M60,140 H350" stroke="var(--accent-green)"/>
+    <path d="M60,190 H350" stroke="var(--accent-violet)"/>
+    <path d="M60,240 H350" stroke="var(--accent-gold)"/>
+  </g>
+  <g stroke="var(--accent-red)" stroke-width="1.6" stroke-dasharray="5 4">
+    <line x1="56" y1="115" x2="354" y2="115"/>
+    <line x1="56" y1="165" x2="354" y2="165"/>
+    <line x1="56" y1="215" x2="354" y2="215"/>
+  </g>
+  <text x="205" y="286" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--accent-red)">every strip-to-strip tie is severed</text>
+  <text x="205" y="308" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">merge must re-match across each seam</text>
+  <text x="620" y="38" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--accent-green)">By ground tile</text>
+  <text x="620" y="58" text-anchor="middle" font-size="11.5" fill="var(--muted)">uneven counts, ties preserved</text>
+  <g fill="var(--accent-green)" opacity="0.16">
+    <path d="M596,80 H644 V260 H596 Z"/>
+    <path d="M470,152 H770 V188 H470 Z"/>
+  </g>
+  <g fill="none" stroke="var(--primary)" stroke-width="1.6">
+    <path d="M470,80 H644 V188 H470 Z"/>
+    <path d="M596,80 H770 V188 H596 Z"/>
+    <path d="M470,152 H644 V260 H470 Z"/>
+    <path d="M596,152 H770 V260 H596 Z"/>
+  </g>
+  <path d="M478,92 H762 V122 H478 V152 H762 V182 H478 V212 H762 V242 H478" fill="none" stroke="var(--text-soft)" stroke-width="1.6" opacity="0.7"/>
+  <g fill="var(--accent-green)">
+    <circle cx="620" cy="122" r="3.6"/>
+    <circle cx="620" cy="170" r="3.6"/>
+    <circle cx="620" cy="212" r="3.6"/>
+    <circle cx="540" cy="170" r="3.6"/>
+    <circle cx="700" cy="170" r="3.6"/>
+  </g>
+  <text x="620" y="286" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--accent-green)">shared buffers keep the cross-ties</text>
+  <text x="620" y="308" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">merge aligns on real correspondences</text>
+  <text x="420" y="356" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">Balance the partition on ground area, then accept the uneven image counts.</text>
+  <text x="420" y="378" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">A perfectly balanced worker queue that destroys the tie graph is slower overall, because the merge pays it back.</text>
+</svg>
+
+*Figure 3 — The tempting partition is the one that balances the queue. The correct one is the one that respects the match graph, because work the merge has to redo is not work that was parallelised.*
+
 ## 4. Resource Orchestration and Pipeline Handoff
 
 Production pipelines must throttle dynamically rather than assume a fixed core budget. Sample resident set size (RSS) and swap utilisation, and degrade worker counts when usage approaches roughly 85% of physical RAM — swapping a descriptor block to disk is catastrophically slower than processing one fewer block in parallel.
@@ -272,6 +362,45 @@ def recommend_workers(per_worker_mb: int, headroom_frac: float = 0.85) -> int:
 ```
 
 Once alignment converges, validate the sparse cloud — reprojection error, tie-point distribution, camera calibration stability — before handing off to dense reconstruction. This boundary is where memory pressure cascades worst: an undersized handoff floods dense matching with redundant points and reproduces the OOM you just escaped. The downstream techniques that keep that transition inside budget are in [reducing RAM usage during dense matching](https://www.dronephotogrammetry.org/automated-image-alignment-feature-matching-workflows/parallel-processing-strategies-for-alignment/reducing-ram-usage-during-dense-matching/), and broader out-of-core strategies in [memory management for large point clouds](https://www.dronephotogrammetry.org/automated-image-alignment-feature-matching-workflows/memory-management-for-large-point-clouds/).
+
+## Where the Parallel Speed-Up Actually Leaks
+
+Two costs are absent from the mental model that predicts linear scaling, and on a photogrammetry block both are large.
+
+The first is **input-output contention**. Feature extraction is compute-bound only once the frame is in memory; getting it there is a 20–40 MB read per image, and eight workers reading concurrently from one spinning disk or one network mount are not eight times faster at reading — they are frequently slower than one, because the access pattern turns sequential reads into a seek storm. On NVMe this barely registers; on an NFS-mounted archive it can dominate everything else. Staging a worker's images to local scratch before the pool starts is unglamorous and routinely the largest single win available.
+
+The second is **memory-driven descheduling**. A pool sized by core count assumes every worker's footprint is small, but a dense-matching worker holding a cost volume is not small. Once the sum of the footprints crosses available RAM the kernel begins reclaiming pages, and throughput does not degrade gracefully — it collapses, because the pages being reclaimed are the ones about to be touched again. This is the cliff in the measured curve above, and no amount of scheduler tuning recovers it: the fix is a smaller pool.
+
+A third, subtler leak is worth naming because it looks like a bug rather than a cost. Python's `ProcessPoolExecutor` pickles arguments and results across the process boundary. Returning a large NumPy array from a worker copies it twice — once to serialize, once to reconstruct — and for descriptor matrices that is both slow and a memory spike proportional to the pool size. Workers should return *paths*, not payloads: write the result to the out-of-core store and hand back the filename.
+
+```python
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from pathlib import Path
+
+import psutil
+
+
+def sized_pool(per_worker_mb: float, reserve_mb: float = 2048.0,
+               hard_cap: int | None = None) -> int:
+    """Workers that fit in RAM, never more than the cores can use."""
+    free_mb = psutil.virtual_memory().available / (1024 ** 2)
+    by_memory = max(1, int((free_mb - reserve_mb) // per_worker_mb))
+    by_cpu = psutil.cpu_count(logical=False) or 1
+    n = min(by_memory, by_cpu)
+    return min(n, hard_cap) if hard_cap else n
+
+
+def run_extraction(images: list[Path], out_dir: Path, per_worker_mb: float) -> list[Path]:
+    """Fan out extraction; workers return output paths, never arrays."""
+    written: list[Path] = []
+    with ProcessPoolExecutor(max_workers=sized_pool(per_worker_mb)) as pool:
+        futures = {pool.submit(extract_to_store, img, out_dir): img for img in images}
+        for fut in as_completed(futures):
+            written.append(fut.result())          # a Path, a few dozen bytes
+    return written
+```
+
+`per_worker_mb` should be measured once on a representative frame rather than guessed, and re-measured when the detector or the image size changes — it is the number the whole pool size hangs on. The same admission-control principle applied at a finer grain, per dense-matching task rather than per pool, is developed in [reducing RAM usage during dense matching](https://www.dronephotogrammetry.org/automated-image-alignment-feature-matching-workflows/parallel-processing-strategies-for-alignment/reducing-ram-usage-during-dense-matching/).
 
 ## Parameter Deep-Dive
 

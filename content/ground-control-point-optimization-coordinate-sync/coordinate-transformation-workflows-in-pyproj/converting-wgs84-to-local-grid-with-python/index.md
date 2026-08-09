@@ -25,6 +25,7 @@ Three mechanics produce a constant offset when shifting from a global geodetic r
 <svg viewBox="0 0 940 408" role="img" aria-labelledby="cv-flow-title cv-flow-desc" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:auto;max-width:860px;margin:0 auto;font-family:inherit">
   <title id="cv-flow-title">WGS84-to-local-grid transform pipeline with a survey-tolerance gate</title>
   <desc id="cv-flow-desc">A left-to-right data-flow diagram. Step one reads a WGS84 CSV of longitude, latitude and altitude. Step two builds the pyproj Transformer once with always_xy true, from EPSG:4326 to the target grid, resolving the PROJ grid shift file (gsb or tif) so the datum shift is grid-based rather than a coarse Helmert fallback. Step three streams the table in bounded chunks of 25 to 50 thousand rows to cap RAM. Step four runs one vectorised PROJ transform per chunk. The transformed rows reach a decision gate that asks whether each row is free of NaN, inside the projection bounds, and within a 0.02 metre drift against known control. Failing rows divert on a dashed gold branch to flagged rows held in QA quarantine. Passing rows continue on a green branch to a local-grid CSV of easting, northing and height that feeds bundle adjustment.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="940" height="408" fill="var(--surface)"/>
   <defs>
     <marker id="cv-head" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
     <marker id="cv-head-g" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="var(--accent-green)"/></marker>
@@ -80,6 +81,43 @@ Three mechanics produce a constant offset when shifting from a global geodetic r
   <text x="795" y="368" text-anchor="middle" font-size="11.5" fill="currentColor">easting · northing · height</text>
   <text x="795" y="384" text-anchor="middle" font-size="11" fill="currentColor">→ bundle adjustment</text>
 </svg>
+
+<svg viewBox="20 70 820 292" role="img" aria-labelledby="loc-t loc-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="loc-t">Three transformations between a global fix and a local grid</title>
+  <desc id="loc-d">A left-to-right chain from a raw satellite position to a coordinate on a local grid. First the datum transformation, which shifts between reference frames such as WGS84 and a national realisation and is the step that needs a grid file. Second the map projection, which converts curved coordinates to plane easting and northing. Third the local grid adjustment, a site-specific similarity transformation that ties the projection to physical monuments. Each step is annotated with its typical magnitude: metres for the datum, none for the projection, and centimetres to decimetres for the local fit.</desc>
+  <rect class="svg-canvas" x="20" y="70" width="820" height="292" fill="var(--surface)"/>
+  <defs>
+    <marker id="lc-a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
+  </defs>
+  <rect x="40" y="90" width="160" height="80" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="120" y="120" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">GNSS fix</text>
+  <text x="120" y="142" text-anchor="middle" font-size="11.5" fill="var(--text)">lat, lon, ellipsoidal h</text>
+  <line x1="204" y1="130" x2="246" y2="130" stroke="currentColor" stroke-width="1.6" marker-end="url(#lc-a)"/>
+  <rect x="250" y="90" width="170" height="80" rx="9" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.6"/>
+  <text x="335" y="120" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">datum transformation</text>
+  <text x="335" y="142" text-anchor="middle" font-size="11.5" fill="var(--text)">needs a shift grid</text>
+  <line x1="424" y1="130" x2="466" y2="130" stroke="currentColor" stroke-width="1.6" marker-end="url(#lc-a)"/>
+  <rect x="470" y="90" width="170" height="80" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="555" y="120" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">map projection</text>
+  <text x="555" y="142" text-anchor="middle" font-size="11.5" fill="var(--text)">easting, northing</text>
+  <line x1="644" y1="130" x2="686" y2="130" stroke="currentColor" stroke-width="1.6" marker-end="url(#lc-a)"/>
+  <rect x="690" y="90" width="130" height="80" rx="9" fill="var(--surface)" stroke="var(--accent-green)" stroke-width="1.6"/>
+  <text x="755" y="120" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">local grid</text>
+  <text x="755" y="142" text-anchor="middle" font-size="11.5" fill="var(--text)">site fit</text>
+  <g font-size="11.5" fill="var(--text)">
+    <text x="335" y="212" text-anchor="middle" font-weight="700" fill="var(--accent-gold)">typically 0.5–2 m</text>
+    <text x="335" y="234" text-anchor="middle">skip it and everything is biased</text>
+    <text x="555" y="212" text-anchor="middle" font-weight="700" fill="var(--accent-green)">exact, no error introduced</text>
+    <text x="555" y="234" text-anchor="middle">purely a change of representation</text>
+    <text x="755" y="212" text-anchor="middle" font-weight="700" fill="var(--accent-gold)">0.02–0.2 m</text>
+    <text x="755" y="234" text-anchor="middle">ties to monuments</text>
+  </g>
+  <rect x="120" y="272" width="620" height="70" rx="10" fill="var(--surface)" stroke="var(--accent-red)" stroke-width="1.6"/>
+  <text x="430" y="300" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">The offset people report is almost always step one, attributed to step three.</text>
+  <text x="430" y="324" text-anchor="middle" font-size="11.5" fill="var(--text)">A missing datum grid produces a uniform metre-scale shift that looks exactly like a bad local fit.</text>
+</svg>
+
+*Figure 2 — Three transformations, only two of which can introduce error. Knowing which one produced an offset is a matter of magnitude and uniformity, both measurable before anything is changed.*
 
 ## Minimal reproducible solution
 
@@ -148,6 +186,46 @@ Real coordinate exports are never clean. The table lists the input variants that
 | Wrong UTM hemisphere | Negative or absurd northing | `FAIL_BOUNDS` status catches sign violations |
 | No `alt` column | `KeyError` on elevation | `df.get("alt", ...)` defaults height to zero |
 | 10⁶+ row log | OOM kill mid-run | Stream in 25k–50k chunks (parent pipeline) |
+
+<svg viewBox="38 58 800 308" role="img" aria-labelledby="fit-t fit-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="fit-t">Residuals that reveal which parameter the local fit is missing</title>
+  <desc id="fit-d">Three residual patterns over a set of monuments, each diagnostic of a different missing parameter. Uniform arrows all pointing the same way indicate a missing translation. Arrows growing with distance from the centroid and pointing outward indicate a missing scale factor. Arrows arranged tangentially around the centroid indicate a missing rotation. A fourth panel shows residuals with no pattern at all, which is what a correct fit looks like and what a mis-measured monument produces when it is the only one wrong.</desc>
+  <rect class="svg-canvas" x="38" y="58" width="800" height="308" fill="var(--surface)"/>
+  <defs>
+    <marker id="ft-a" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="var(--accent-gold)"/></marker>
+  </defs>
+  <g stroke="var(--accent-gold)" stroke-width="1.8" marker-end="url(#ft-a)">
+    <line x1="60" y1="90" x2="86" y2="78"/><line x1="120" y1="110" x2="146" y2="98"/><line x1="60" y1="150" x2="86" y2="138"/>
+    <line x1="120" y1="170" x2="146" y2="158"/><line x1="90" y1="130" x2="116" y2="118"/>
+  </g>
+  <text x="110" y="212" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">uniform</text>
+  <text x="110" y="234" text-anchor="middle" font-size="11.5" fill="var(--text)">missing translation</text>
+  <g stroke="var(--accent-gold)" stroke-width="1.8" marker-end="url(#ft-a)">
+    <line x1="330" y1="130" x2="310" y2="112"/><line x1="370" y1="130" x2="392" y2="110"/>
+    <line x1="330" y1="150" x2="308" y2="170"/><line x1="370" y1="150" x2="394" y2="172"/>
+    <line x1="350" y1="106" x2="350" y2="82"/><line x1="350" y1="174" x2="350" y2="198"/>
+  </g>
+  <circle cx="350" cy="140" r="3" fill="var(--text-soft)"/>
+  <text x="350" y="234" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">radial, growing outward</text>
+  <text x="350" y="256" text-anchor="middle" font-size="11.5" fill="var(--text)">missing scale factor</text>
+  <g stroke="var(--accent-gold)" stroke-width="1.8" marker-end="url(#ft-a)">
+    <line x1="580" y1="100" x2="606" y2="110"/><line x1="620" y1="140" x2="610" y2="166"/>
+    <line x1="580" y1="180" x2="554" y2="170"/><line x1="540" y1="140" x2="550" y2="114"/>
+  </g>
+  <circle cx="580" cy="140" r="3" fill="var(--text-soft)"/>
+  <text x="580" y="234" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">tangential</text>
+  <text x="580" y="256" text-anchor="middle" font-size="11.5" fill="var(--text)">missing rotation</text>
+  <g stroke="var(--accent-green)" stroke-width="1.8">
+    <line x1="750" y1="100" x2="762" y2="108"/><line x1="790" y1="130" x2="780" y2="140"/>
+    <line x1="756" y1="170" x2="770" y2="162"/><line x1="800" y1="170" x2="790" y2="158"/>
+  </g>
+  <text x="775" y="234" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-green)">no pattern</text>
+  <text x="775" y="256" text-anchor="middle" font-size="11.5" fill="var(--text)">the fit is correct</text>
+  <text x="430" y="316" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">Plot the residual vectors before adjusting anything — the pattern names the missing term.</text>
+  <text x="430" y="342" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">A single arrow out of place among an otherwise patternless set is a mis-measured monument, not a model defect.</text>
+</svg>
+
+*Figure 3 — Residual magnitude tells you a fit is wrong; residual *pattern* tells you which parameter is missing. Plotting the vectors takes a minute and replaces most of the guesswork.*
 
 ## Verify the fix worked
 

@@ -27,6 +27,7 @@ A fourth, quieter cause is the missing `BIGTIFF` flag: a standard GeoTIFF is cap
 <svg viewBox="0 0 760 316" role="img" aria-labelledby="oom-title oom-desc" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:auto;max-width:740px;margin:0 auto;font-family:inherit">
   <title id="oom-title">Whole-raster allocation versus windowed block IO on a large export</title>
   <desc id="oom-desc">A large orthomosaic or DEM on the left branches two ways. The top path reads the whole raster plane at once, allocating width times height times bands of uncompressed pixels, which exhausts RAM and triggers a SIGKILL from the out-of-memory reaper. The bottom path reads in 512 by 512 tiled blocks with a capped GDAL cache, so peak resident memory stays bounded and the export succeeds.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="760" height="316" fill="var(--surface)"/>
   <defs>
     <marker id="oom-h" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
     <marker id="oom-hd" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="var(--accent-gold)"/></marker>
@@ -61,6 +62,28 @@ A fourth, quieter cause is the missing `BIGTIFF` flag: a standard GeoTIFF is cap
   <line x1="500" y1="66" x2="534" y2="66" stroke="var(--accent-gold)" stroke-width="1.8" marker-end="url(#oom-hd)"/>
   <line x1="500" y1="250" x2="534" y2="250" stroke="var(--accent-green)" stroke-width="1.8" marker-end="url(#oom-hg)"/>
 </svg>
+
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="gcm-t gcm-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="gcm-t">Where GDAL's memory actually goes during an export</title>
+  <desc id="gcm-d">A breakdown of the allocations that make up peak memory in a GDAL export. The block cache, controlled by GDAL_CACHEMAX, is usually the largest and defaults to a percentage of physical RAM, so it grows on a big machine and does not shrink inside a smaller container. The warp operation's own working buffers scale with the number of threads and the chosen resampling kernel. The output driver holds at least one full block row for tiled writes. Finally, any Python-side array the caller holds is additional. A note points out that GDAL_CACHEMAX expressed as a percentage is read against host RAM, not against the container limit.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <rect x="60" y="60" width="420" height="52" rx="8" fill="var(--primary)" opacity="0.85"/>
+  <text x="270" y="92" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--on-accent)">block cache — GDAL_CACHEMAX</text>
+  <text x="500" y="92" text-anchor="start" font-size="11.5" fill="var(--text)">defaults to a share of host RAM</text>
+  <rect x="60" y="124" width="250" height="52" rx="8" fill="var(--accent-violet)" opacity="0.85"/>
+  <text x="185" y="156" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--on-accent)">warp working buffers</text>
+  <text x="330" y="156" text-anchor="start" font-size="11.5" fill="var(--text)">× threads × resampling kernel width</text>
+  <rect x="60" y="188" width="150" height="52" rx="8" fill="var(--accent-green)" opacity="0.85"/>
+  <text x="135" y="220" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--on-accent)">driver buffers</text>
+  <text x="230" y="220" text-anchor="start" font-size="11.5" fill="var(--text)">at least one full block row for a tiled write</text>
+  <rect x="60" y="252" width="110" height="52" rx="8" fill="var(--border-strong)"/>
+  <text x="115" y="284" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">your arrays</text>
+  <text x="190" y="284" text-anchor="start" font-size="11.5" fill="var(--text)">whatever the Python side is still holding</text>
+  <text x="430" y="342" text-anchor="middle" font-size="12" font-weight="650" fill="var(--accent-gold)">GDAL_CACHEMAX as a percentage is read against host RAM, not the container limit.</text>
+  <text x="430" y="366" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">On a 256 GB host with a 4 GB container limit, the default cache alone is larger than the container.</text>
+</svg>
+
+*Figure 2 — The largest allocation is usually the one nobody set. A percentage cache sized against the host is the standard reason an export that runs on the workstation dies in the container.*
 
 ## Minimal reproducible solution
 
@@ -126,6 +149,44 @@ These are the input variants that turn a "safe" windowed export back into an OOM
 | Warp with default `-wm` | Warp scratch grows unbounded on large targets | Always pass an explicit `-wm` in MB |
 
 The striped-source row is the one that most often re-breaks a "fixed" pipeline: windowing a striped raster does not bound memory the way it does on a tiled one, because the smallest readable unit is a full-width strip.
+
+<svg viewBox="0 0 860 360" role="img" aria-labelledby="fixo-t fixo-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="fixo-t">Four fixes for an allocation failure, cheapest first</title>
+  <desc id="fixo-d">Four remedies in order of cost. Setting GDAL_CACHEMAX to an absolute value that fits the container is a one-line environment change with no effect on output. Reducing the warp thread count lowers concurrent buffers and costs only time. Switching to a windowed block loop bounds memory at one block but requires the export to be rewritten and, for a COG, re-emitted. Splitting the raster into tiles and merging afterwards always works but adds a merge stage and seam handling. Each is annotated with what it costs and what it leaves unchanged.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="360" fill="var(--surface)"/>
+  <rect x="40" y="56" width="185" height="200" rx="10" fill="var(--primary-050)" stroke="var(--accent-green)" stroke-width="1.7"/>
+  <text x="132" y="86" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">GDAL_CACHEMAX</text>
+  <text x="132" y="114" text-anchor="middle" font-size="11.5" fill="var(--text)">set an absolute value</text>
+  <text x="132" y="134" text-anchor="middle" font-size="11.5" fill="var(--text)">that fits the container</text>
+  <text x="132" y="170" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-green)">cost: none</text>
+  <text x="132" y="198" text-anchor="middle" font-size="11.5" fill="var(--text)">output unchanged</text>
+  <text x="132" y="228" text-anchor="middle" font-size="11" fill="var(--muted)">try this first</text>
+  <rect x="245" y="56" width="185" height="200" rx="10" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="337" y="86" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">fewer warp threads</text>
+  <text x="337" y="114" text-anchor="middle" font-size="11.5" fill="var(--text)">NUM_THREADS lower</text>
+  <text x="337" y="134" text-anchor="middle" font-size="11.5" fill="var(--text)">fewer concurrent buffers</text>
+  <text x="337" y="170" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-gold)">cost: wall clock</text>
+  <text x="337" y="198" text-anchor="middle" font-size="11.5" fill="var(--text)">output unchanged</text>
+  <text x="337" y="228" text-anchor="middle" font-size="11" fill="var(--muted)">near-linear trade</text>
+  <rect x="450" y="56" width="185" height="200" rx="10" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="542" y="86" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">windowed block loop</text>
+  <text x="542" y="114" text-anchor="middle" font-size="11.5" fill="var(--text)">peak = one block</text>
+  <text x="542" y="134" text-anchor="middle" font-size="11.5" fill="var(--text)">regardless of size</text>
+  <text x="542" y="170" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-gold)">cost: a rewrite</text>
+  <text x="542" y="198" text-anchor="middle" font-size="11.5" fill="var(--text)">plus a COG re-emit</text>
+  <text x="542" y="228" text-anchor="middle" font-size="11" fill="var(--muted)">the durable fix</text>
+  <rect x="655" y="56" width="185" height="200" rx="10" fill="var(--surface)" stroke="var(--accent-red)" stroke-width="1.7"/>
+  <text x="747" y="86" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">tile and merge</text>
+  <text x="747" y="114" text-anchor="middle" font-size="11.5" fill="var(--text)">export pieces separately</text>
+  <text x="747" y="134" text-anchor="middle" font-size="11.5" fill="var(--text)">stitch afterwards</text>
+  <text x="747" y="170" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-red)">cost: a merge stage</text>
+  <text x="747" y="198" text-anchor="middle" font-size="11.5" fill="var(--text)">and seam handling</text>
+  <text x="747" y="228" text-anchor="middle" font-size="11" fill="var(--muted)">always works, last</text>
+  <text x="430" y="300" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">The first two change no pixels. The last two change the shape of the pipeline.</text>
+  <text x="430" y="326" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Most allocation failures in containers are solved by the first column alone, which is why it is worth checking before anything is rewritten.</text>
+</svg>
+
+*Figure 3 — The four levers in ascending order of disruption. Reaching for the tiling rewrite before checking the cache setting is the common and expensive mistake.*
 
 ## Verification snippet
 

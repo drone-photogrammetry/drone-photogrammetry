@@ -33,6 +33,7 @@ Structuring sits between acquisition and reconstruction. It consumes raw, manufa
 <svg viewBox="0 0 760 660" role="img" aria-label="Data flow for the structuring stage. Raw mission folders with mixed naming and mixed sensors feed a canonical tree organised by mission, sensor, and block with zero-padded renaming. That feeds an EXIF gate checking GPS, altitude, and timestamp. Frames that fail the gate branch sideways into a rejected directory with a machine-readable JSON reason. Frames that pass continue to CRS validation and transformation into the project EPSG, then to spatial partitioning into blocks by bounding box or flight line. The survivors are written to processing_manifest.json, which becomes the authoritative input consumed by the downstream photogrammetry engine, one job per block in parallel." xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
   <title>Structuring stage: from raw folders to a validated manifest</title>
   <desc>A vertical pipeline. Raw mission folders become a canonical mission/sensor/block tree, pass through an EXIF gate that quarantines malformed frames, then CRS validation, spatial partitioning, and finally a processing_manifest.json consumed by the photogrammetry engine.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="760" height="660" fill="var(--surface)"/>
   <defs>
     <marker id="struct-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto-start-reverse">
       <path d="M1.5,1.5 L8.5,5 L1.5,8.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
@@ -221,6 +222,51 @@ def assign_blocks(records: list[dict]) -> dict[str, list[dict]]:
 
 A grid edge close to the flight-line spacing keeps each block dense enough for structure-from-motion while bounding per-job memory. Blocks with fewer than three frames are discarded here because they cannot triangulate independently — the orchestrator can widen `BLOCK_SIZE_M` or merge stragglers into a neighbour.
 
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="blk-t blk-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="blk-t">Partitioning a survey into processing blocks that still overlap</title>
+  <desc id="blk-d">A survey footprint divided into four processing blocks arranged two by two, each drawn as an outline with a shared buffer strip along every internal boundary. Camera positions are scattered across the footprint; those falling in a buffer strip are highlighted, showing that each buffer frame belongs to two blocks and is processed twice on purpose. Beside the figure, three sizing rules are given: the buffer must be at least one flight-line spacing wide, blocks should be balanced on ground area rather than image count, and no block should be smaller than the minimum that reconstructs on its own.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <g fill="var(--accent-green)" opacity="0.16">
+    <path d="M262,40 H318 V300 H262 Z"/>
+    <path d="M40,152 H540 V208 H40 Z"/>
+  </g>
+  <g fill="none" stroke="var(--primary)" stroke-width="1.7">
+    <path d="M40,40 H318 V208 H40 Z"/>
+    <path d="M262,40 H540 V208 H262 Z"/>
+    <path d="M40,152 H318 V300 H40 Z"/>
+    <path d="M262,152 H540 V300 H262 Z"/>
+  </g>
+  <text x="150" y="70" text-anchor="middle" font-size="12" font-weight="700" fill="var(--primary-700)">block 1</text>
+  <text x="440" y="70" text-anchor="middle" font-size="12" font-weight="700" fill="var(--primary-700)">block 2</text>
+  <text x="150" y="286" text-anchor="middle" font-size="12" font-weight="700" fill="var(--primary-700)">block 3</text>
+  <text x="440" y="286" text-anchor="middle" font-size="12" font-weight="700" fill="var(--primary-700)">block 4</text>
+  <g fill="var(--text-soft)">
+    <circle cx="90" cy="100" r="3"/><circle cx="150" cy="100" r="3"/><circle cx="210" cy="100" r="3"/>
+    <circle cx="380" cy="100" r="3"/><circle cx="440" cy="100" r="3"/><circle cx="500" cy="100" r="3"/>
+    <circle cx="90" cy="250" r="3"/><circle cx="150" cy="250" r="3"/><circle cx="210" cy="250" r="3"/>
+    <circle cx="380" cy="250" r="3"/><circle cx="440" cy="250" r="3"/><circle cx="500" cy="250" r="3"/>
+  </g>
+  <g fill="var(--accent-green)">
+    <circle cx="290" cy="100" r="4.4"/><circle cx="290" cy="180" r="4.4"/><circle cx="290" cy="250" r="4.4"/>
+    <circle cx="150" cy="180" r="4.4"/><circle cx="440" cy="180" r="4.4"/><circle cx="210" cy="180" r="4.4"/>
+    <circle cx="380" cy="180" r="4.4"/>
+  </g>
+  <text x="290" y="330" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-green)">frames in a buffer belong to two blocks and are processed twice</text>
+  <g font-size="12" fill="var(--text)">
+    <text x="580" y="72" text-anchor="start" font-weight="700" fill="var(--primary-700)">Sizing rules</text>
+    <text x="580" y="102" text-anchor="start">buffer ≥ one flight-line spacing</text>
+    <text x="580" y="130" text-anchor="start">balance on ground area, not</text>
+    <text x="580" y="150" text-anchor="start">on image count</text>
+    <text x="580" y="180" text-anchor="start">no block below the minimum that</text>
+    <text x="580" y="200" text-anchor="start">reconstructs on its own</text>
+    <text x="580" y="232" text-anchor="start" fill="var(--text-soft)">A block that is merely small is not</text>
+    <text x="580" y="252" text-anchor="start" fill="var(--text-soft)">cheap — it is a reconstruction that</text>
+    <text x="580" y="272" text-anchor="start" fill="var(--text-soft)">may not converge at all.</text>
+  </g>
+</svg>
+
+*Figure 2 — Blocks are drawn on the ground, not on the file list. The buffer frames are duplicated deliberately, and they are what allow the blocks to be aligned to one another afterwards.*
+
 ## Step 5: Generate the processing manifest
 
 The orchestrator ties the previous steps together: it walks the canonical tree, gates each frame, quarantines failures with a reason, partitions survivors, and writes a single `processing_manifest.json` that is the authoritative downstream input.
@@ -279,6 +325,43 @@ if __name__ == "__main__":
 ```
 
 Quarantining writes a sidecar `.reason.json` next to each rejected frame so a failed mission is auditable without rerunning the pipeline. The manifest stores `blocks` directly, so the photogrammetry engine can submit one job per spatial block in parallel.
+
+<svg viewBox="0 0 860 400" role="img" aria-labelledby="man-t man-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="man-t">What the manifest carries, and who reads each field</title>
+  <desc id="man-d">A central manifest record with its fields listed, and arrows out to the four consumers that each read a different subset. The reconstruction driver reads the block assignment and the image paths. The georeferencing stage reads the projected position and the declared CRS. The quality-assurance stage reads the EXIF hash and the quarantine flag. The audit trail reads the checksum, the ingest timestamp and the tool versions. A note states that no consumer re-derives any of these from the imagery, which is what makes the run reproducible.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="400" fill="var(--surface)"/>
+  <defs>
+    <marker id="mn2-a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
+  </defs>
+  <rect x="290" y="120" width="280" height="160" rx="10" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.8"/>
+  <text x="430" y="150" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--text)">manifest row (one per frame)</text>
+  <text x="430" y="176" text-anchor="middle" font-size="11.5" fill="var(--text)">path · sha256 · block_id</text>
+  <text x="430" y="198" text-anchor="middle" font-size="11.5" fill="var(--text)">easting · northing · height · crs</text>
+  <text x="430" y="220" text-anchor="middle" font-size="11.5" fill="var(--text)">camera_make · focal_mm · timestamp</text>
+  <text x="430" y="242" text-anchor="middle" font-size="11.5" fill="var(--text)">quarantine_reason · ingest_run_id</text>
+  <text x="430" y="266" text-anchor="middle" font-size="11" fill="var(--muted)">written once, read many times</text>
+  <g stroke="currentColor" stroke-width="1.5" marker-end="url(#mn2-a)">
+    <line x1="286" y1="160" x2="216" y2="110"/>
+    <line x1="574" y1="160" x2="644" y2="110"/>
+    <line x1="286" y1="240" x2="216" y2="292"/>
+    <line x1="574" y1="240" x2="644" y2="292"/>
+  </g>
+  <rect x="40" y="46" width="180" height="64" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <text x="130" y="72" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">reconstruction driver</text>
+  <text x="130" y="94" text-anchor="middle" font-size="11" fill="var(--muted)">block_id, path</text>
+  <rect x="640" y="46" width="180" height="64" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <text x="730" y="72" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">georeferencing</text>
+  <text x="730" y="94" text-anchor="middle" font-size="11" fill="var(--muted)">easting, northing, crs</text>
+  <rect x="40" y="292" width="180" height="64" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <text x="130" y="318" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">quality assurance</text>
+  <text x="130" y="340" text-anchor="middle" font-size="11" fill="var(--muted)">quarantine_reason</text>
+  <rect x="640" y="292" width="180" height="64" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <text x="730" y="318" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">audit trail</text>
+  <text x="730" y="340" text-anchor="middle" font-size="11" fill="var(--muted)">sha256, ingest_run_id</text>
+  <text x="430" y="382" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">No consumer re-reads EXIF. Re-deriving a field is how two stages come to disagree about the same frame.</text>
+</svg>
+
+*Figure 3 — The manifest exists so that every later stage answers questions from one place. The moment a second stage parses EXIF for itself, the pipeline has two sources of truth and no way to tell which one is stale.*
 
 ## Parameter deep-dive
 

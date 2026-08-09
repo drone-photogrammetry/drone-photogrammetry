@@ -33,6 +33,7 @@ Because `K` is consumed by every later stage, it has to be validated at the boun
 <svg viewBox="0 0 760 506" role="img" aria-label="Data flow for automated intrinsic matrix extraction. A UAV JPG or TIFF on disk is read by exifread to obtain the real focal length in millimetres and the image width and height in pixels. From those the pipeline derives the pixel intrinsics fx, fy, cx, and cy. These pass into a validation gate that checks focal symmetry, principal-point drift, and focal plausibility. Frames that pass emit a normalized 3 by 3 K matrix to K_matrix.npy. Frames that fail branch sideways into a priority-ordered fallback chain: first a manufacturer calibration file, then a self-calibration seed, then a fleet baseline registry mapping camera model to K." xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
   <title>Automated extraction and validation of the camera intrinsic matrix K</title>
   <desc>A vertical pipeline reads EXIF focal length and image dimensions from a UAV frame, derives the pixel intrinsics fx, fy, cx, cy, and routes them through a validation gate. Passing frames emit a 3x3 K to a .npy file; failing frames fall through a manufacturer calibration file, a self-calibration seed, and a fleet baseline registry.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="760" height="506" fill="var(--surface)"/>
   <defs>
     <marker id="cik-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto-start-reverse">
       <path d="M1.5,1.5 L8.5,5 L1.5,8.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
@@ -84,6 +85,45 @@ Because `K` is consumed by every later stage, it has to be validated at the boun
   <text x="605" y="469" text-anchor="middle" font-size="13" font-weight="600" fill="var(--text)">Fleet baseline registry</text>
   <text x="605" y="486" text-anchor="middle" font-size="11.5" fill="var(--muted)">CameraModel → K lookup</text>
 </svg>
+
+<svg viewBox="0 0 840 380" role="img" aria-labelledby="K-t K-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="K-t">The intrinsic matrix and where each entry comes from</title>
+  <desc id="K-d">The three-by-three camera intrinsic matrix K drawn as a grid, with each non-zero entry annotated by its source. The focal lengths in pixels on the diagonal come from the EXIF focal length in millimetres divided by the sensor pixel pitch, which itself must be derived from the sensor width and the image width because EXIF rarely states pitch directly. The principal point entries in the third column default to the image centre but are only correct if the sensor is centred, which is why they are refined during calibration. The bottom row is structural. A caption warns that using the thirty-five millimetre equivalent focal length here is the single most common error, because it silently rescales the whole reconstruction.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="840" height="380" fill="var(--surface)"/>
+  <path d="M120,60 H400 V240 H120 Z" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.6"/>
+  <g stroke="var(--border-strong)" stroke-width="1" opacity="0.8">
+    <line x1="213" y1="60" x2="213" y2="240"/>
+    <line x1="307" y1="60" x2="307" y2="240"/>
+    <line x1="120" y1="120" x2="400" y2="120"/>
+    <line x1="120" y1="180" x2="400" y2="180"/>
+  </g>
+  <g font-size="14" font-weight="700" fill="var(--text)">
+    <text x="166" y="96" text-anchor="middle">fx</text>
+    <text x="260" y="96" text-anchor="middle">0</text>
+    <text x="353" y="96" text-anchor="middle">cx</text>
+    <text x="166" y="156" text-anchor="middle">0</text>
+    <text x="260" y="156" text-anchor="middle">fy</text>
+    <text x="353" y="156" text-anchor="middle">cy</text>
+    <text x="166" y="216" text-anchor="middle">0</text>
+    <text x="260" y="216" text-anchor="middle">0</text>
+    <text x="353" y="216" text-anchor="middle">1</text>
+  </g>
+  <text x="260" y="44" text-anchor="middle" font-size="13" font-weight="700" fill="var(--primary-700)">K — intrinsic matrix</text>
+  <g font-size="11.5" fill="var(--text)">
+    <text x="440" y="86" text-anchor="start" font-weight="700" fill="var(--primary-700)">fx, fy</text>
+    <text x="440" y="106" text-anchor="start">focal length (mm) ÷ pixel pitch (mm/px)</text>
+    <text x="440" y="126" text-anchor="start">pitch = sensor width ÷ image width</text>
+    <text x="440" y="166" text-anchor="start" font-weight="700" fill="var(--accent-violet)">cx, cy</text>
+    <text x="440" y="186" text-anchor="start">image centre as a starting value only —</text>
+    <text x="440" y="206" text-anchor="start">refined by self-calibration, never assumed final</text>
+  </g>
+  <rect x="120" y="272" width="600" height="76" rx="10" fill="var(--surface)" stroke="var(--accent-red)" stroke-width="1.7"/>
+  <text x="420" y="300" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">Do not use the 35 mm equivalent focal length here.</text>
+  <text x="420" y="322" text-anchor="middle" font-size="11.5" fill="var(--text)">It is the physical focal length rescaled to a different sensor, so it rescales the whole reconstruction —</text>
+  <text x="420" y="340" text-anchor="middle" font-size="11.5" fill="var(--text)">a model that looks correct and measures wrong by the crop factor.</text>
+</svg>
+
+*Figure 2 — Every entry in K is derived, not read. The two that come straight from EXIF are the two most often taken from the wrong tag.*
 
 ## Minimal reproducible solution
 
@@ -173,6 +213,41 @@ For automation, wrap this function in an `argparse` CLI so thresholds and fallba
 
 When validation fails, route to fallback strategies in priority order: first a manufacturer calibration file (`.cal`/`.xml` bundled with the flight log), then a self-calibration seed (`fx = fy = 0.8 × max(W, H)`, `cx = W/2`, `cy = H/2`) handed to `cv2.calibrateCamera` or a COLMAP `PINHOLE` model with `--ImageReader.single_camera 1`, and finally a version-controlled fleet registry mapping `CameraModel → K` for known payloads.
 
+<svg viewBox="0 0 860 360" role="img" aria-labelledby="dist-t dist-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="dist-t">How an unmodelled radial distortion term shows up in the survey</title>
+  <desc id="dist-d">Two panels over the same square grid of ground targets. On the left, the grid as reconstructed with the correct radial distortion coefficients: straight rows, uniform spacing, and residual arrows that are short and randomly oriented. On the right, the same grid reconstructed with the distortion left at zero: the rows bow outward toward the edges of the frame and the residual arrows grow with radius, all pointing away from the centre. A note states that the centre of the block is unaffected, which is why a check based only on central control passes.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="360" fill="var(--surface)"/>
+  <text x="215" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--accent-green)">Distortion modelled</text>
+  <g stroke="var(--border-strong)" stroke-width="1.2" fill="none">
+    <path d="M70,70 H360"/><path d="M70,130 H360"/><path d="M70,190 H360"/><path d="M70,250 H360"/>
+    <path d="M70,70 V250"/><path d="M142,70 V250"/><path d="M215,70 V250"/><path d="M287,70 V250"/><path d="M360,70 V250"/>
+  </g>
+  <g fill="var(--accent-green)">
+    <circle cx="70" cy="70" r="3.4"/><circle cx="215" cy="70" r="3.4"/><circle cx="360" cy="70" r="3.4"/>
+    <circle cx="70" cy="190" r="3.4"/><circle cx="215" cy="160" r="3.4"/><circle cx="360" cy="190" r="3.4"/>
+    <circle cx="70" cy="250" r="3.4"/><circle cx="215" cy="250" r="3.4"/><circle cx="360" cy="250" r="3.4"/>
+  </g>
+  <text x="215" y="286" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">residuals short and randomly oriented</text>
+  <text x="645" y="40" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--accent-red)">Distortion left at zero</text>
+  <g stroke="var(--border-strong)" stroke-width="1.2" fill="none">
+    <path d="M500,58 Q645,84 790,58"/><path d="M500,126 Q645,140 790,126"/>
+    <path d="M500,194 Q645,182 790,194"/><path d="M500,262 Q645,238 790,262"/>
+    <path d="M500,58 Q474,160 500,262"/><path d="M572,66 Q560,160 572,254"/>
+    <path d="M645,84 V238"/><path d="M718,66 Q730,160 718,254"/><path d="M790,58 Q816,160 790,262"/>
+  </g>
+  <g stroke="var(--accent-red)" stroke-width="1.8">
+    <line x1="500" y1="58" x2="484" y2="46"/><line x1="790" y1="58" x2="806" y2="46"/>
+    <line x1="500" y1="262" x2="484" y2="274"/><line x1="790" y1="262" x2="806" y2="274"/>
+    <line x1="572" y1="66" x2="566" y2="58"/><line x1="718" y1="66" x2="724" y2="58"/>
+  </g>
+  <circle cx="645" cy="160" r="4" fill="var(--accent-green)"/>
+  <text x="645" y="286" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-red)">error grows with radius from the centre</text>
+  <text x="430" y="322" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">The block centre is right in both panels.</text>
+  <text x="430" y="344" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Control placed only near the launch point therefore validates a reconstruction that is decimetres out at the edges.</text>
+</svg>
+
+*Figure 3 — Radial distortion is a radius-dependent error, so it hides exactly where surveyors are most tempted to put their control. Checking the corners is not optional here; it is the only place the fault is visible.*
+
 ## Verify the fix worked
 
 After extraction, assert the matrix is structurally sound and physically plausible before letting it reach the solver. This block fails loudly rather than passing a quietly-wrong `K` downstream:
@@ -191,6 +266,8 @@ print(f"OK fx={K[0,0]:.1f} fy={K[1,1]:.1f} drift={report['pp_drift_frac']:.3%}")
 ```
 
 A passing run prints `fx`/`fy` within a few percent of each other and a sub-5% principal-point drift; group the per-image reports by `EXIF Model` and confirm each model resolves to a single stable `K` before submitting the batch.
+
+One more sanity check is worth running on every new camera model added to a fleet: compute the implied field of view from the extracted focal length and sensor size, and compare it with the manufacturer's published figure. A discrepancy of more than a couple of degrees almost always means the sensor dimensions were guessed rather than read, and it is far easier to catch here than in a reprojection error weeks later.
 
 ## When to escalate
 

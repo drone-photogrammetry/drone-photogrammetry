@@ -25,6 +25,7 @@ Three properties of the conversion decide whether the output is reconstruction-g
 <svg viewBox="0 0 760 500" role="img" aria-label="Single-frame conversion data flow. The correct pipeline runs down the left: a raw drone JPEG with lossy DCT compression and GPS in a sub-IFD is decoded to an 8-bit RGB array, normalising palette or grayscale frames to three bands; the GPS sub-IFD is read with get_ifd(GPSInfo) and any missing or out-of-range fix is dropped; the frame is written as a lossless tiled GeoTIFF using deflate compression, 512 pixel tiles, and an identity transform; the result is a reconstruction-grade input that SfM or ODM ingests cleanly. Three naive shortcuts branch off to the right as failures: re-encoding with JPEG compression makes feature matching fail; reading only the top-level getexif GPSInfo entry yields no georeference; fabricating an affine transform from one GPS point writes a corrupt camera position." xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
   <title>One frame, from raw JPEG to reconstruction-grade GeoTIFF — and the three shortcuts that break it</title>
   <desc>A vertical four-stage converter (decode to RGB, read GPS sub-IFD, write lossless tiled GeoTIFF, reconstruction-grade input) with three amber side-branches showing the naive shortcuts that lead to failed feature matching, lost georeference, and a corrupt camera position.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="760" height="500" fill="var(--surface)"/>
   <defs>
     <marker id="tiff-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto-start-reverse">
       <path d="M1.5,1.5 L8.5,5 L1.5,8.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
@@ -82,6 +83,43 @@ Three properties of the conversion decide whether the output is reconstruction-g
   <text x="594" y="353" text-anchor="middle" font-size="12.5" font-weight="600" fill="var(--text)">fabricate affine from one GPS point</text>
   <text x="594" y="373" text-anchor="middle" font-size="11" fill="var(--accent-gold)">→ corrupt camera position fights SfM</text>
 </svg>
+
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="tif-t tif-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="tif-t">What a naive JPEG-to-TIFF conversion drops</title>
+  <desc id="tif-d">Two conversion paths from one source JPEG. The naive path decodes pixels and writes a TIFF, carrying the image data across but leaving behind the EXIF GPS block, the camera make and model, the focal length, and the timestamp — each drawn as a discarded item. The resulting TIFF is visually identical and useless to the reconstruction, which reads position and camera parameters from those tags. The correct path copies the pixel data and re-attaches the metadata block explicitly, producing a TIFF the pipeline can still georeference.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <defs>
+    <marker id="tf-a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
+  </defs>
+  <rect x="40" y="140" width="170" height="100" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="125" y="172" text-anchor="middle" font-size="13" font-weight="700" fill="var(--text)">source JPEG</text>
+  <text x="125" y="196" text-anchor="middle" font-size="11.5" fill="var(--text)">pixels + EXIF</text>
+  <text x="125" y="218" text-anchor="middle" font-size="11.5" fill="var(--text)">+ maker notes</text>
+  <line x1="214" y1="166" x2="290" y2="112" stroke="currentColor" stroke-width="1.6" marker-end="url(#tf-a)"/>
+  <line x1="214" y1="214" x2="290" y2="270" stroke="currentColor" stroke-width="1.6" marker-end="url(#tf-a)"/>
+  <rect x="294" y="60" width="230" height="106" rx="9" fill="var(--surface)" stroke="var(--accent-red)" stroke-width="1.7"/>
+  <text x="409" y="90" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-red)">decode → write</text>
+  <text x="409" y="114" text-anchor="middle" font-size="11.5" fill="var(--text)">Image.open().save("out.tif")</text>
+  <text x="409" y="138" text-anchor="middle" font-size="11.5" fill="var(--text)">pixels only</text>
+  <text x="409" y="158" text-anchor="middle" font-size="11" fill="var(--muted)">looks perfect on screen</text>
+  <rect x="294" y="220" width="230" height="106" rx="9" fill="var(--primary-050)" stroke="var(--accent-green)" stroke-width="1.7"/>
+  <text x="409" y="250" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-green)">decode → write → re-tag</text>
+  <text x="409" y="274" text-anchor="middle" font-size="11.5" fill="var(--text)">copy the EXIF block across</text>
+  <text x="409" y="298" text-anchor="middle" font-size="11.5" fill="var(--text)">verify the tags after writing</text>
+  <line x1="528" y1="112" x2="600" y2="112" stroke="currentColor" stroke-width="1.6" marker-end="url(#tf-a)"/>
+  <line x1="528" y1="270" x2="600" y2="270" stroke="currentColor" stroke-width="1.6" marker-end="url(#tf-a)"/>
+  <rect x="604" y="60" width="216" height="106" rx="9" fill="var(--surface)" stroke="var(--accent-red)" stroke-width="1.6"/>
+  <text x="712" y="88" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">no GPS · no focal length</text>
+  <text x="712" y="112" text-anchor="middle" font-size="11.5" fill="var(--text)">no make/model · no timestamp</text>
+  <text x="712" y="140" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-red)">unusable for reconstruction</text>
+  <rect x="604" y="220" width="216" height="106" rx="9" fill="var(--surface)" stroke="var(--accent-green)" stroke-width="1.6"/>
+  <text x="712" y="248" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">GPS · focal · camera · time</text>
+  <text x="712" y="272" text-anchor="middle" font-size="11.5" fill="var(--text)">all present and asserted</text>
+  <text x="712" y="300" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-green)">pipeline-ready</text>
+  <text x="430" y="360" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">The two outputs are pixel-identical, so no visual check distinguishes them — only reading the tags back does.</text>
+</svg>
+
+*Figure 2 — Converting the format is the easy half. The pipeline reads position, camera and time from tags that a straightforward decode-and-save silently discards.*
 
 ## Minimal reproducible converter
 
@@ -157,6 +195,35 @@ The converter is small, but real flight folders are full of irregular frames. Th
 | Palette / grayscale PNG (telemetry overlay) | 1-band or indexed array breaks 3-band write | `convert("RGB")` normalizes to 8-bit, 3 channels |
 | 100 MP+ medium-format frame | `numpy` allocates many GB and may OOM | `bigtiff="IF_SAFER"` + tiled write streams blocks; cap dimensions upstream if RAM-bound |
 
+<svg viewBox="0 0 860 360" role="img" aria-labelledby="cmp-t2 cmp-d2" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="cmp-t2">Storage cost of the TIFF compression choices for a 20-megapixel frame</title>
+  <desc id="cmp-d2">A bar chart of file size per frame for one twenty-megapixel image under five settings. Uncompressed TIFF is by far the largest at about sixty megabytes. LZW compression brings it to roughly forty. Deflate at level six lands near thirty-six. ZSTD at level nine is similar but decodes faster. The original JPEG, shown for reference, is about nine. A note explains that all four TIFF options are lossless and therefore identical to the reconstruction, so the choice is purely about disk and read throughput.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="360" fill="var(--surface)"/>
+  <line x1="200" y1="50" x2="200" y2="280" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <line x1="200" y1="280" x2="800" y2="280" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <g font-size="12" font-weight="650" fill="var(--text)">
+    <text x="190" y="82" text-anchor="end">uncompressed</text>
+    <text x="190" y="126" text-anchor="end">LZW</text>
+    <text x="190" y="170" text-anchor="end">DEFLATE 6</text>
+    <text x="190" y="214" text-anchor="end">ZSTD 9</text>
+    <text x="190" y="258" text-anchor="end">source JPEG</text>
+  </g>
+  <rect x="200" y="64" width="540" height="26" rx="4" fill="var(--primary)"/>
+  <text x="752" y="82" text-anchor="start" font-size="11.5" font-weight="650" fill="var(--text)">60 MB</text>
+  <rect x="200" y="108" width="360" height="26" rx="4" fill="var(--primary)"/>
+  <text x="572" y="126" text-anchor="start" font-size="11.5" font-weight="650" fill="var(--text)">40 MB</text>
+  <rect x="200" y="152" width="324" height="26" rx="4" fill="var(--primary)"/>
+  <text x="536" y="170" text-anchor="start" font-size="11.5" font-weight="650" fill="var(--text)">36 MB</text>
+  <rect x="200" y="196" width="315" height="26" rx="4" fill="var(--accent-green)"/>
+  <text x="527" y="214" text-anchor="start" font-size="11.5" font-weight="650" fill="var(--text)">35 MB · fastest decode</text>
+  <rect x="200" y="240" width="81" height="26" rx="4" fill="var(--border-strong)"/>
+  <text x="293" y="258" text-anchor="start" font-size="11.5" font-weight="650" fill="var(--text)">9 MB (lossy, for reference)</text>
+  <text x="430" y="314" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">All four TIFF rows are lossless and produce identical reconstructions.</text>
+  <text x="430" y="338" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">So the decision is disk and read throughput only — which is why ZSTD usually wins on a pipeline that reads each frame several times.</text>
+</svg>
+
+*Figure 3 — A 600-frame flight is 36 GB uncompressed and 21 GB under ZSTD, for byte-identical pixels. On a stage that re-reads every frame, the faster decode matters more than the smaller file.*
+
 ## Verify the output before you trust it
 
 Conversion failures are silent — a bad TIFF opens fine and only collapses during reconstruction. Run this assertion pass on the output before promoting a batch.
@@ -180,6 +247,8 @@ verify("tif/DJI_0001.tif")
 ```
 
 A passing run guarantees a 3-band, losslessly compressed, tiled image with no fabricated transform — the exact contract the reconstruction engine expects. Equivalent one-liners are `gdalinfo tif/DJI_0001.tif` (look for `Block=512x512`, `COMPRESSION=DEFLATE`, and the absence of a `Pixel Size`/`Origin` line).
+
+It is also worth asking whether the conversion is needed at all. Reconstruction engines read JPEG directly and decode it once per use; converting to lossless TIFF costs disk and an extra pass, and pays for itself only when the frames will be read many times, when a lossy re-encode elsewhere in the pipeline is a genuine risk, or when a downstream tool cannot read the camera's particular JPEG variant. If none of those apply, the shortest correct pipeline is the one that does not convert.
 
 ## When to escalate
 

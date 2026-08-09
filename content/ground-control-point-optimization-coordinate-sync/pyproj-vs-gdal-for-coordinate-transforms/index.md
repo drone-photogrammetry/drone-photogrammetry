@@ -35,6 +35,7 @@ Both libraries are entry points onto the same PROJ core, which owns the datum sh
 <svg viewBox="0 0 900 470" role="img" aria-labelledby="pg-flow-title pg-flow-desc" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:auto;max-width:840px;margin:0 auto;font-family:inherit">
   <title id="pg-flow-title">PyProj and GDAL as two API surfaces over a shared PROJ core, diverging by point versus raster workflow</title>
   <desc id="pg-flow-desc">A top-to-bottom diagram. At the top left, the PyProj Transformer API box; at the top right, the GDAL osr and gdalwarp and gdaltransform box. Both boxes have arrows pointing down into a shared central box labelled PROJ core, the datum and grid transformation engine that owns operation selection. From the PROJ core, two arrows point down and outward to two workflow boxes: on the left a green-outlined box for point and array streams such as GCP tables, GNSS logs, and tie points, which is PyProj's natural strength; on the right a gold-outlined box for raster warp and command-line batch such as reprojecting an orthomosaic or DSM with resampling, which is GDAL's natural strength.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="900" height="470" fill="var(--surface)"/>
   <defs>
     <marker id="pg-head" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
     <marker id="pg-head-g" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="var(--accent-green)"/></marker>
@@ -117,6 +118,35 @@ print(f"GDAL:   E={easting:.3f}  N={northing:.3f}")
 
 The output matches PyProj to the millimetre, because underneath both calls PROJ selected the same transformation pipeline. GDAL's extra ceremony — two `SpatialReference` objects and an explicit mapping strategy — is the cost of an API that was designed raster-first and treats point transforms as a secondary feature. For a one-off shell transform, GDAL also ships `gdaltransform`, a CLI that reads coordinates on stdin: `echo "15.0 47.0" | gdaltransform -s_srs EPSG:4326 -t_srs EPSG:32633`.
 
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="dom-t dom-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="dom-t">What each library is actually for</title>
+  <desc id="dom-d">Two overlapping domains. PyProj covers coordinate operations on points and arrays: transformer construction, area-of-use queries, geodesic distances and CRS introspection. GDAL covers raster and vector datasets: warping images, reprojecting geometries, and reading and writing spatial data. The overlap between them is point transformation, which both can do and which is the only place a comparison is meaningful. Outside the overlap, each has capabilities the other simply does not, so most real pipelines use both rather than choosing.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <ellipse cx="340" cy="180" rx="220" ry="120" fill="var(--primary)" opacity="0.16"/>
+  <ellipse cx="530" cy="180" rx="220" ry="120" fill="var(--accent-violet)" opacity="0.16"/>
+  <ellipse cx="340" cy="180" rx="220" ry="120" fill="none" stroke="var(--primary)" stroke-width="1.8"/>
+  <ellipse cx="530" cy="180" rx="220" ry="120" fill="none" stroke="var(--accent-violet)" stroke-width="1.8"/>
+  <text x="200" y="58" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--primary-700)">PyProj</text>
+  <text x="676" y="58" text-anchor="middle" font-size="13.5" font-weight="700" fill="var(--accent-violet)">GDAL</text>
+  <g font-size="11.5" fill="var(--text)">
+    <text x="188" y="146" text-anchor="middle">transformer objects</text>
+    <text x="188" y="168" text-anchor="middle">area-of-use queries</text>
+    <text x="188" y="190" text-anchor="middle">geodesic distance</text>
+    <text x="188" y="212" text-anchor="middle">CRS introspection</text>
+    <text x="686" y="146" text-anchor="middle">raster warping</text>
+    <text x="686" y="168" text-anchor="middle">vector reprojection</text>
+    <text x="686" y="190" text-anchor="middle">format read/write</text>
+    <text x="686" y="212" text-anchor="middle">resampling kernels</text>
+  </g>
+  <text x="435" y="164" text-anchor="middle" font-size="13" font-weight="700" fill="var(--text)">point transforms</text>
+  <text x="435" y="188" text-anchor="middle" font-size="11.5" fill="var(--text)">the only shared ground</text>
+  <text x="435" y="210" text-anchor="middle" font-size="11.5" fill="var(--text)">and the only fair comparison</text>
+  <text x="430" y="336" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">Both call the same PROJ underneath, so the shared region produces identical numbers.</text>
+  <text x="430" y="360" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Most pipelines use both: PyProj for coordinates, GDAL for the rasters those coordinates describe.</text>
+</svg>
+
+*Figure 2 — The libraries are usually framed as alternatives. They overlap on one operation and are complementary everywhere else, which is why "which should I use" is answered by what you are transforming.*
+
 ## Step 3: Batch and vectorized transforms of a GCP set
 
 Survey pipelines rarely transform a single point; they transform a whole control network at once. Here the ergonomic gap widens. PyProj's `transform()` accepts NumPy arrays directly and vectorises the operation in C, so a million-row GNSS log is one call with no Python-level loop. GDAL's `TransformPoints` accepts a sequence of `(x, y)` tuples and returns a list, which is fine for thousands of GCPs but forces a materialised Python list rather than a contiguous NumPy buffer.
@@ -182,6 +212,32 @@ print("raster reprojected WGS84 -> UTM 33N")
 ```
 
 There is no PyProj equivalent to write here, and that is the point of the comparison: point transforms are a shared capability where PyProj is more ergonomic, while raster reprojection is a GDAL-only capability. A pipeline that reprojects both GCP tables and the orthomosaics they anchor will legitimately use PyProj for the former and GDAL/rasterio for the latter, which is why both appear across the [ground control point optimization](https://www.dronephotogrammetry.org/ground-control-point-optimization-coordinate-sync/) stage. For the raster-export side of that work, the CRS-tagging discipline is the same one enforced in [managing coordinate reference systems in GDAL](https://www.dronephotogrammetry.org/core-photogrammetry-fundamentals-for-python-pipelines/managing-coordinate-reference-systems-in-gdal/).
+
+<svg viewBox="0 0 860 360" role="img" aria-labelledby="thr-t thr-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="thr-t">Throughput on a million points, by call style</title>
+  <desc id="thr-d">A bar chart of transform throughput for one million coordinate pairs under four call styles. A PyProj transformer called once per point is slowest. GDAL's OSR TransformPoint called per point is comparably slow. A PyProj transformer given NumPy arrays is dramatically faster. GDAL's TransformPoints given a list is fast but still slower than the array path because of the Python list marshalling. A note states that the difference between the slow and fast rows is the call boundary crossing, not the projection mathematics, which is identical in all four.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="360" fill="var(--surface)"/>
+  <line x1="300" y1="50" x2="300" y2="270" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <line x1="300" y1="270" x2="800" y2="270" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <g font-size="12" font-weight="650" fill="var(--text)">
+    <text x="290" y="88" text-anchor="end">pyproj, per point</text>
+    <text x="290" y="140" text-anchor="end">GDAL OSR, per point</text>
+    <text x="290" y="192" text-anchor="end">GDAL, list of points</text>
+    <text x="290" y="244" text-anchor="end">pyproj, NumPy arrays</text>
+  </g>
+  <rect x="300" y="70" width="470" height="26" rx="4" fill="var(--accent-red)"/>
+  <text x="300" y="118" text-anchor="start" font-size="11" fill="var(--muted)">≈ 300 s</text>
+  <rect x="300" y="122" width="440" height="26" rx="4" fill="var(--accent-red)"/>
+  <text x="300" y="170" text-anchor="start" font-size="11" fill="var(--muted)">≈ 280 s</text>
+  <rect x="300" y="174" width="70" height="26" rx="4" fill="var(--accent-gold)"/>
+  <text x="380" y="192" text-anchor="start" font-size="11" fill="var(--muted)">≈ 4 s</text>
+  <rect x="300" y="226" width="14" height="26" rx="4" fill="var(--accent-green)"/>
+  <text x="324" y="244" text-anchor="start" font-size="11" fill="var(--muted)">≈ 0.4 s</text>
+  <text x="430" y="310" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">All four compute the same numbers with the same PROJ code.</text>
+  <text x="430" y="336" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">What separates the rows is how many times the call crosses the Python boundary — which makes this a code-shape decision, not a library one.</text>
+</svg>
+
+*Figure 3 — The library choice is worth far less than the call shape. A per-point loop is three orders of magnitude slower in either library, and no amount of picking the "faster" one recovers that.*
 
 ## Comparison at a glance
 

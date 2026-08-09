@@ -27,6 +27,7 @@ and vertical accuracy is reported separately because height error is driven by d
 <svg viewBox="0 0 880 420" role="img" aria-labelledby="rt-flow-title rt-flow-desc" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:auto;max-width:820px;margin:0 auto;font-family:inherit">
   <title id="rt-flow-title">Survey-class thresholds feeding a single RMSE acceptance gate</title>
   <desc id="rt-flow-desc">Three deliverable-class boxes on the left — topographic mapping with horizontal tolerance 0.05 metres and vertical 0.10 metres, volumetric or stockpile with 0.03 and 0.05 metres, and as-built or engineering with 0.02 and 0.03 metres — each feed into a central decision gate that asks whether the measured RMSE is less than or equal to the selected class threshold. If it passes, the flow reaches a green accept-deliverable box; if it fails, it reaches a gold reject or re-fly box.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="880" height="420" fill="var(--surface)"/>
   <defs>
     <marker id="rt-head" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
     <marker id="rt-head-g" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="var(--accent-green)"/></marker>
@@ -59,10 +60,43 @@ and vertical accuracy is reported separately because height error is driven by d
   <text x="780" y="306" text-anchor="middle" font-size="11.5" fill="currentColor">densify GCP · re-process</text>
   <!-- gate -> outcomes -->
   <line x1="620" y1="158" x2="698" y2="132" stroke="var(--accent-green)" stroke-width="1.9" marker-end="url(#rt-head-g)"/>
-  <line x1="620" y1="214" x2="698" y2="286" stroke="var(--accent-gold)" stroke-width="1.9" stroke-dasharray="6 4" marker-end="url(#rt-head-d)"/>
+  <path d="M560,256 V290 H696" fill="none" stroke="var(--accent-gold)" stroke-width="1.9" stroke-dasharray="6 4" marker-end="url(#rt-head-d)"/>
   <text x="648" y="128" text-anchor="middle" font-size="11" font-weight="700" fill="var(--accent-green)">pass</text>
-  <text x="648" y="256" text-anchor="middle" font-size="11" font-weight="700" fill="var(--accent-gold)">fail</text>
+  <text x="628" y="283" text-anchor="middle" font-size="11" font-weight="700" fill="var(--accent-gold)">fail</text>
 </svg>
+
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="cls-t cls-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="cls-t">Accuracy classes against what each deliverable is used for</title>
+  <desc id="cls-d">A ladder of survey classes plotted against required horizontal accuracy, from a coarse planning-grade map at half a metre down to as-built engineering work at two centimetres. Beside each rung is the decision the deliverable supports and therefore the consequence of being wrong: a planning map misplaces a proposed boundary on paper, a volumetric survey misprices a stockpile, and an as-built survey misplaces a structure that has already been built. A note observes that the cost of an error scales far faster than the cost of achieving the accuracy, which is why the class is chosen from the use, never from the equipment.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <g>
+    <rect x="50" y="60" width="330" height="66" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+    <text x="215" y="88" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">planning / reconnaissance</text>
+    <text x="215" y="110" text-anchor="middle" font-size="11.5" fill="var(--text)">horizontal ≤ 0.50 m</text>
+    <rect x="50" y="140" width="330" height="66" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+    <text x="215" y="168" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">topographic mapping</text>
+    <text x="215" y="190" text-anchor="middle" font-size="11.5" fill="var(--text)">horizontal ≤ 0.05 m</text>
+    <rect x="50" y="220" width="330" height="66" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+    <text x="215" y="248" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">volumetric / stockpile</text>
+    <text x="215" y="270" text-anchor="middle" font-size="11.5" fill="var(--text)">horizontal ≤ 0.03 m</text>
+    <rect x="50" y="300" width="330" height="66" rx="9" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.6"/>
+    <text x="215" y="328" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">as-built / engineering</text>
+    <text x="215" y="350" text-anchor="middle" font-size="11.5" fill="var(--text)">horizontal ≤ 0.02 m</text>
+  </g>
+  <g font-size="11.5" fill="var(--text)">
+    <text x="420" y="90" text-anchor="start" font-weight="650">supports: where might this go?</text>
+    <text x="420" y="112" text-anchor="start" fill="var(--text-soft)">an error moves a line on a drawing</text>
+    <text x="420" y="170" text-anchor="start" font-weight="650">supports: what is where, on the ground?</text>
+    <text x="420" y="192" text-anchor="start" fill="var(--text-soft)">an error misplaces a mapped feature</text>
+    <text x="420" y="250" text-anchor="start" font-weight="650">supports: how much material is there?</text>
+    <text x="420" y="272" text-anchor="start" fill="var(--text-soft)">an error misprices the stockpile</text>
+    <text x="420" y="330" text-anchor="start" font-weight="650">supports: was it built where specified?</text>
+    <text x="420" y="352" text-anchor="start" fill="var(--text-soft)">an error disputes a structure already poured</text>
+  </g>
+  <text x="430" y="36" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">Pick the class from the decision the deliverable supports, never from the equipment available.</text>
+</svg>
+
+*Figure 2 — The threshold is a property of the decision, not of the drone. Each rung down costs more control and more flying, and each rung down also changes what an error costs whoever relies on the result.*
 
 ## Minimal reproducible solution
 
@@ -138,6 +172,34 @@ These are the inputs that make a naive gate give the wrong verdict.
 
 The check-point versus control-point distinction is the subtle one: if you compute RMSE against the same markers the bundle adjustment already fitted, you are measuring how well the solver minimised its own cost function, not independent accuracy. Reserve a subset of surveyed markers as check points, exclude them from adjustment, and run the gate on those.
 
+<svg viewBox="0 0 860 360" role="img" aria-labelledby="bud-t bud-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="bud-t">The error budget behind a single threshold</title>
+  <desc id="bud-d">A stacked budget showing the independent error sources that combine into a delivered accuracy figure. The control survey itself contributes a base uncertainty. Target identification in the imagery contributes a further term that depends on ground sample distance. The bundle adjustment contributes its own residual. The rasterisation to a finite grid contributes half a cell. These combine in quadrature, not by addition, so the largest term dominates and shaving the smallest ones is wasted effort. A worked total is shown reaching just under the class threshold.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="360" fill="var(--surface)"/>
+  <g font-size="12" font-weight="650" fill="var(--text)">
+    <text x="240" y="80" text-anchor="end">control survey</text>
+    <text x="240" y="124" text-anchor="end">target identification</text>
+    <text x="240" y="168" text-anchor="end">bundle adjustment</text>
+    <text x="240" y="212" text-anchor="end">raster cell (half a cell)</text>
+    <text x="240" y="272" text-anchor="end">combined in quadrature</text>
+  </g>
+  <rect x="256" y="62" width="120" height="24" rx="4" fill="var(--primary)"/>
+  <text x="386" y="80" text-anchor="start" font-size="11.5" fill="var(--text)">0.010 m — RTK base and rover</text>
+  <rect x="256" y="106" width="216" height="24" rx="4" fill="var(--accent-violet)"/>
+  <text x="482" y="124" text-anchor="start" font-size="11.5" fill="var(--text)">0.018 m — ≈ 1 px at 1.8 cm GSD</text>
+  <rect x="256" y="150" width="156" height="24" rx="4" fill="var(--accent-green)"/>
+  <text x="422" y="168" text-anchor="start" font-size="11.5" fill="var(--text)">0.013 m — block residual</text>
+  <rect x="256" y="194" width="108" height="24" rx="4" fill="var(--border-strong)"/>
+  <text x="374" y="212" text-anchor="start" font-size="11.5" fill="var(--text)">0.009 m — 1.8 cm cell</text>
+  <line x1="256" y1="238" x2="700" y2="238" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <rect x="256" y="254" width="312" height="24" rx="4" fill="var(--accent-gold)"/>
+  <text x="578" y="272" text-anchor="start" font-size="11.5" font-weight="650" fill="var(--text)">0.026 m against a 0.030 m class limit</text>
+  <text x="430" y="318" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">Terms combine as the square root of the sum of squares, so the largest one dominates.</text>
+  <text x="430" y="342" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Halving the smallest term here changes the total by under a millimetre; flying lower to improve GSD changes it by several.</text>
+</svg>
+
+*Figure 3 — A threshold is met or missed by a budget, not by a single stage. Quadrature is why effort belongs on the largest term, and why "we could tighten the control survey" is usually the wrong answer.*
+
 ## Verification snippet
 
 Assert that the gate accepts a clean run at its class and rejects a run that busts vertical tolerance, so the gate's own logic is proven before it guards a real deliverable.
@@ -156,6 +218,8 @@ print("gate verified:", ok.reason, "|", strict.reason)
 ```
 
 The second assertion is the whole point of class-keyed thresholds: identical measured accuracy is a pass for one deliverable and a fail for another, and the gate encodes that difference instead of leaving it to a human eyeballing a report.
+
+Note also that horizontal and vertical thresholds are rarely equal, and that the vertical one is usually the binding constraint. Photogrammetric height is derived from the intersection of rays that are nearly parallel on a nadir flight, so vertical accuracy is characteristically one and a half to two times worse than horizontal from the same block. A specification that quotes a single figure for both is either quoting the horizontal one and expecting the vertical to follow, or it has not been read carefully — and it is worth resolving which before the flight rather than after the check points are computed.
 
 ## When to escalate
 

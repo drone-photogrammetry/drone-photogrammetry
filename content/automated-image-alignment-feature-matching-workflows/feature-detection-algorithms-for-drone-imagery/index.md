@@ -1,3 +1,13 @@
+---
+title: "Feature Detection Algorithms for Drone Imagery"
+description: "Pick between SIFT, ORB and AKAZE on measured inlier ratios, tune thresholds for aerial texture, and persist descriptors out-of-core so a block never sits in RAM."
+slug: feature-detection-algorithms-for-drone-imagery
+type: topic
+breadcrumb: "Feature Detection"
+datePublished: 2026-05-26
+dateModified: 2026-08-09
+---
+
 # Feature Detection Algorithms for Drone Imagery
 
 Feature detection is the first compute-heavy stage of any photogrammetric reconstruction, and the detector you choose decides how the rest of the pipeline behaves. This page walks through selecting, configuring, and batch-running keypoint detectors on UAV-captured imagery in Python — the exact scenario a surveying technician or GIS developer faces when a multi-hundred-image survey block has to be turned into a dense, well-distributed tie-point network without exhausting workstation RAM. Everything here feeds the broader [automated image alignment and feature matching workflows](https://www.dronephotogrammetry.org/automated-image-alignment-feature-matching-workflows/), where these descriptors are matched, filtered with RANSAC, and handed to bundle adjustment.
@@ -22,6 +32,7 @@ Detection sits between image ingestion and pairwise matching. Each frame is read
 <svg viewBox="0 0 760 330" role="img" aria-label="Per-frame feature detection data flow. A GeoTIFF frame is read as band 1 into a 2D array; its affine transform and CRS branch off and bypass detection. The pixel band is normalised to 8-bit and passed to a detector (SIFT, ORB, or AKAZE). The resulting keypoints and descriptors are combined with the carried-along CRS and affine transform into one feature bundle, persisted immediately to a compressed out-of-core .npz store, which then feeds the pairwise matching stage." xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:760px;display:block;margin:1.5rem auto;">
   <title>Per-frame detection data flow with metadata carried alongside descriptors</title>
   <desc>A GeoTIFF frame is read as a single 2D band; the affine transform and CRS split off into a metadata path that bypasses the pixel-processing stages. The band is normalised to 8-bit and handed to a detector — SIFT, ORB, or AKAZE — producing keypoints and descriptors. The metadata path rejoins so the feature bundle holds keypoints, descriptors, the CRS string, and the affine transform together. Each bundle is written immediately to a compressed out-of-core .npz store, so a whole survey block never sits in RAM at once, and the store feeds the next stage, pairwise matching.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="760" height="330" fill="var(--surface)"/>
   <defs>
     <marker id="fdarr" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto">
       <path d="M0,0 L0,6 L8,3 z" fill="currentColor"/>
@@ -116,6 +127,92 @@ def build_detector(detector_type: str = "SIFT", max_features: int = 8000):
     return cv2.ORB_create(nfeatures=max_features, scaleFactor=1.2, nlevels=8)
 ```
 
+<svg viewBox="0 0 880 360" role="img" aria-labelledby="det-t det-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="det-t">Descriptor cost and robustness for SIFT, ORB and AKAZE on UAV frames</title>
+  <desc id="det-d">A comparison matrix with three detector columns and five metric rows. SIFT stores a 128-dimension float32 descriptor at 512 bytes per keypoint, has high viewpoint robustness, the slowest relative speed, and about 4.1 megabytes of descriptor memory per thousand keypoints. ORB stores a 32-byte binary descriptor, has moderate viewpoint robustness, the fastest relative speed, and about 0.3 megabytes per thousand keypoints. AKAZE stores a 61-byte binary M-LDB descriptor, is strong specifically on structural edges, sits between the other two on speed, and uses about 0.6 megabytes per thousand keypoints.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="880" height="360" fill="var(--surface)"/>
+  <!-- column headers -->
+  <text x="360" y="44" text-anchor="middle" font-size="15" font-weight="700" fill="var(--primary-700)">SIFT</text>
+  <text x="560" y="44" text-anchor="middle" font-size="15" font-weight="700" fill="var(--primary-700)">ORB</text>
+  <text x="760" y="44" text-anchor="middle" font-size="15" font-weight="700" fill="var(--primary-700)">AKAZE</text>
+  <line x1="30" y1="58" x2="850" y2="58" stroke="var(--border-strong)" stroke-width="1.6"/>
+  <g stroke="var(--border)" stroke-width="1">
+    <line x1="460" y1="58" x2="460" y2="330"/>
+    <line x1="660" y1="58" x2="660" y2="330"/>
+  </g>
+  <!-- row 1: descriptor -->
+  <text x="250" y="92" text-anchor="end" font-size="12.5" font-weight="650" fill="var(--text)">Descriptor</text>
+  <text x="360" y="92" text-anchor="middle" font-size="12" fill="var(--text)">128-d float32</text>
+  <text x="560" y="92" text-anchor="middle" font-size="12" fill="var(--text)">32-byte binary</text>
+  <text x="760" y="92" text-anchor="middle" font-size="12" fill="var(--text)">61-byte M-LDB</text>
+  <line x1="30" y1="106" x2="850" y2="106" stroke="var(--border)" stroke-width="1"/>
+  <!-- row 2: bytes -->
+  <text x="250" y="140" text-anchor="end" font-size="12.5" font-weight="650" fill="var(--text)">Bytes per keypoint</text>
+  <text x="360" y="140" text-anchor="middle" font-size="12" fill="var(--text)">512</text>
+  <text x="560" y="140" text-anchor="middle" font-size="12" fill="var(--text)">32</text>
+  <text x="760" y="140" text-anchor="middle" font-size="12" fill="var(--text)">61</text>
+  <line x1="30" y1="154" x2="850" y2="154" stroke="var(--border)" stroke-width="1"/>
+  <!-- row 3: robustness -->
+  <text x="250" y="188" text-anchor="end" font-size="12.5" font-weight="650" fill="var(--text)">Viewpoint robustness</text>
+  <text x="360" y="188" text-anchor="middle" font-size="12" fill="var(--accent-green)" font-weight="650">highest</text>
+  <text x="560" y="188" text-anchor="middle" font-size="12" fill="var(--accent-gold)" font-weight="650">moderate</text>
+  <text x="760" y="188" text-anchor="middle" font-size="12" fill="var(--text)">strong on edges</text>
+  <line x1="30" y1="202" x2="850" y2="202" stroke="var(--border)" stroke-width="1"/>
+  <!-- row 4: speed bars (longer = faster) -->
+  <text x="250" y="240" text-anchor="end" font-size="12.5" font-weight="650" fill="var(--text)">Relative speed</text>
+  <rect x="290" y="228" width="46" height="16" rx="3" fill="var(--primary)"/>
+  <rect x="490" y="228" width="140" height="16" rx="3" fill="var(--primary)"/>
+  <rect x="690" y="228" width="82" height="16" rx="3" fill="var(--primary)"/>
+  <line x1="30" y1="258" x2="850" y2="258" stroke="var(--border)" stroke-width="1"/>
+  <!-- row 5: memory -->
+  <text x="250" y="292" text-anchor="end" font-size="12.5" font-weight="650" fill="var(--text)">Descriptor RAM / 1000 kp</text>
+  <text x="360" y="292" text-anchor="middle" font-size="12" fill="var(--text)">≈ 4.1 MB</text>
+  <text x="560" y="292" text-anchor="middle" font-size="12" fill="var(--text)">≈ 0.3 MB</text>
+  <text x="760" y="292" text-anchor="middle" font-size="12" fill="var(--text)">≈ 0.6 MB</text>
+  <line x1="30" y1="306" x2="850" y2="306" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <text x="30" y="332" text-anchor="start" font-size="11.5" fill="var(--text-soft)">Longer bar = faster. The memory row is descriptors only; keypoint structs add roughly 40 bytes each.</text>
+</svg>
+
+*Figure 2 — The trade the detector choice actually buys. SIFT's advantage is invariance; its cost is a descriptor sixteen times the size of ORB's, which is what turns a full-resolution block into an out-of-memory failure.*
+
+## Why Aerial Frames Defeat the Default Settings
+
+Every detector in OpenCV ships with thresholds tuned on ground-level photographs: close subjects, strong perspective, high local contrast, and a scene that fills the frame at wildly varying depths. A nadir UAV frame is almost the opposite. The scene is effectively planar, the scale is uniform across the image, the illumination is flat, and large regions carry no structure at all. Three consequences follow, and each one has a different fix.
+
+The first is **contrast starvation**. SIFT's `contrastThreshold` rejects candidate keypoints whose difference-of-Gaussian response is weak, and on a hazy 120 m flight over pasture a large fraction of genuinely useful features fall below the default 0.04. The visible symptom is a keypoint count that collapses on some frames and not others within the same flight — usually the frames shot into the sun or through thin cloud. Lowering the threshold to 0.02–0.03 recovers them at the cost of more spurious detections, which the geometric verification stage then has to discard.
+
+The second is **spatial clumping**. Detectors return the strongest responses, and on a survey frame the strongest responses cluster wherever the scene happens to be busy: a treeline, a car park, a building edge. Two thousand keypoints all sitting in one corner constrain the camera pose far worse than four hundred spread across the frame, because the geometry is nearly degenerate. Capping `nfeatures` does not help — it keeps the strongest, which are the clustered ones. What helps is retaining keypoints per grid cell, so every part of the frame contributes.
+
+The third is **repeated texture**. Crop rows, roof tiles, solar arrays and railway sleepers produce descriptors that are genuinely similar because the world genuinely repeats. These are not detection failures; they are matching failures waiting to happen, and they are the reason the ratio test in [geometric verification](https://www.dronephotogrammetry.org/automated-image-alignment-feature-matching-workflows/) matters more on aerial data than on ordinary photographs.
+
+```python
+import numpy as np
+
+
+def grid_filter(keypoints, descriptors, shape, cells=(6, 6), per_cell=60):
+    """Keep the strongest keypoints per grid cell so coverage stays uniform.
+
+    Detectors return globally strongest responses, which on a survey frame
+    means a cluster over the one busy region. Uniform coverage constrains the
+    pose far better than a larger, clumped set.
+    """
+    h, w = shape
+    ch, cw = h / cells[0], w / cells[1]
+    keep: list[int] = []
+    buckets: dict[tuple[int, int], list[int]] = {}
+    for i, kp in enumerate(keypoints):
+        cell = (min(int(kp.pt[1] / ch), cells[0] - 1),
+                min(int(kp.pt[0] / cw), cells[1] - 1))
+        buckets.setdefault(cell, []).append(i)
+    for idx in buckets.values():
+        idx.sort(key=lambda i: keypoints[i].response, reverse=True)
+        keep.extend(idx[:per_cell])
+    keep.sort()
+    return [keypoints[i] for i in keep], descriptors[keep]
+```
+
+A 6 × 6 grid at 60 keypoints per cell caps a frame at 2,160 features that are guaranteed to span it. On flights where a third of the frame is water or bare sand, the empty cells simply contribute nothing and the rest of the frame is unaffected — which is exactly the behaviour a global cap fails to give.
+
 ## 2. Extracting Features From a Single Frame
 
 Read the first band as a 2D array — `src.read()` with no index returns a 3D `(bands, H, W)` array that `cv2` rejects — normalise non-8-bit data, then carry the CRS and affine transform alongside the descriptors.
@@ -149,6 +246,58 @@ def extract_one(img_path: str, detector) -> dict | None:
         "transform": transform.to_gdal(),
     }
 ```
+
+<svg viewBox="0 0 840 400" role="img" aria-labelledby="kp-t kp-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="kp-t">What one keypoint record contains</title>
+  <desc id="kp-d">An annotated illustration. On the left, an image patch containing a detected keypoint drawn as a circle whose radius is the keypoint scale, with a centre dot marking the subpixel pixel coordinate and an arrow from the centre showing the dominant gradient orientation. An arrow leads right to a descriptor block: a four-by-four grid of spatial cells, labelled as sixteen cells times eight orientation bins giving 128 values. A further arrow leads to a memory strip showing that those 128 float32 values occupy 512 bytes. A legend below the patch names the three geometric attributes: subpixel centre, scale, and dominant orientation.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="840" height="400" fill="var(--surface)"/>
+  <defs>
+    <marker id="kp-arr" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
+    <marker id="kp-arr-p" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="var(--primary)"/></marker>
+  </defs>
+  <!-- image patch -->
+  <rect x="60" y="70" width="260" height="220" rx="6" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="190" y="58" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">image patch</text>
+  <g stroke="var(--border-strong)" stroke-width="1" opacity="0.6">
+    <line x1="80" y1="110" x2="140" y2="96"/>
+    <line x1="96" y1="250" x2="170" y2="268"/>
+    <line x1="250" y1="100" x2="300" y2="140"/>
+    <line x1="240" y1="250" x2="296" y2="222"/>
+  </g>
+  <circle cx="190" cy="180" r="46" fill="none" stroke="var(--primary)" stroke-width="2"/>
+  <line x1="190" y1="180" x2="230" y2="157" stroke="var(--primary)" stroke-width="2" marker-end="url(#kp-arr-p)"/>
+  <circle cx="190" cy="180" r="3.5" fill="var(--accent-green)"/>
+  <!-- legend under the patch -->
+  <g font-size="12" fill="var(--text)">
+    <circle cx="68" cy="316" r="3.5" fill="var(--accent-green)"/>
+    <text x="82" y="320" text-anchor="start">subpixel centre (x, y) in full-resolution pixels</text>
+    <circle cx="68" cy="344" r="7" fill="none" stroke="var(--primary)" stroke-width="2"/>
+    <text x="82" y="348" text-anchor="start">scale σ — the radius the feature was found at</text>
+    <line x1="61" y1="372" x2="75" y2="372" stroke="var(--primary)" stroke-width="2" marker-end="url(#kp-arr-p)"/>
+    <text x="82" y="376" text-anchor="start">dominant orientation θ, which makes the descriptor rotation-invariant</text>
+  </g>
+  <!-- flow to descriptor -->
+  <line x1="330" y1="180" x2="396" y2="180" stroke="currentColor" stroke-width="1.6" marker-end="url(#kp-arr)"/>
+  <!-- descriptor grid -->
+  <rect x="400" y="90" width="180" height="180" rx="6" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <g stroke="var(--border-strong)" stroke-width="1" opacity="0.75">
+    <line x1="445" y1="90" x2="445" y2="270"/>
+    <line x1="490" y1="90" x2="490" y2="270"/>
+    <line x1="535" y1="90" x2="535" y2="270"/>
+    <line x1="400" y1="135" x2="580" y2="135"/>
+    <line x1="400" y1="180" x2="580" y2="180"/>
+    <line x1="400" y1="225" x2="580" y2="225"/>
+  </g>
+  <text x="490" y="78" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">4 × 4 spatial cells</text>
+  <text x="490" y="292" text-anchor="middle" font-size="12" fill="var(--text-soft)">× 8 orientation bins = 128 values</text>
+  <!-- flow to memory strip -->
+  <line x1="590" y1="180" x2="654" y2="180" stroke="currentColor" stroke-width="1.6" marker-end="url(#kp-arr)"/>
+  <rect x="658" y="146" width="150" height="68" rx="8" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.7"/>
+  <text x="733" y="174" text-anchor="middle" font-size="13" font-weight="650" fill="var(--text)">float32 × 128</text>
+  <text x="733" y="196" text-anchor="middle" font-size="12" fill="var(--text)">512 bytes / keypoint</text>
+</svg>
+
+*Figure 3 — A keypoint is four things: a subpixel position, a scale, an orientation, and the descriptor sampled in that rotated, scaled frame. Only the last one dominates memory, which is why the detector choice is a storage decision as much as an accuracy one.*
 
 ## 3. Batch Processing a Flight Strip
 
@@ -208,6 +357,38 @@ def process_flight_strip(image_dir, chunk_size=20, detector="SIFT", output_dir="
     logging.info("Feature extraction complete. Ready for spatial resection.")
     return all_crs
 ```
+
+## Persisting Descriptors So a Block Never Sits in RAM
+
+The arithmetic that ends most naive detection scripts is simple. A 600-image block at 4,000 SIFT keypoints per image is 2.4 million descriptors; at 512 bytes each that is 1.2 GB of descriptors alone, before the keypoint structs, before the images, and before the matcher builds its index. Hold all of it and a 16 GB workstation is already in trouble; hold the source rasters too and it is finished.
+
+The fix is not to compress harder but to never accumulate. Each frame's features are written out the moment they are computed, and later stages read back only the pairs they need. `np.savez_compressed` is enough: it stores the descriptor matrix, the keypoint array, and the metadata that must travel with them — the CRS string and the affine transform — in one file per frame, keyed by the image name.
+
+Two details make the difference between a store that works and one that quietly poisons the matching stage. The **descriptor dtype must be preserved**: binary descriptors from ORB and AKAZE are `uint8`, and a store that promotes them to `float32` on the way back in will silently make Hamming distance meaningless. And the **keypoint array must keep subpixel precision** — rounding pixel coordinates to integers on serialization discards the very thing that makes the reprojection error small, and it is invisible until an accuracy report comes back a few centimetres worse than it should be.
+
+```python
+from pathlib import Path
+
+import numpy as np
+
+
+def save_features(out_dir: Path, image_name: str, keypoints, descriptors,
+                  crs_wkt: str, transform) -> Path:
+    """One .npz per frame: descriptors, keypoint geometry, and the georeference."""
+    kp = np.array([[k.pt[0], k.pt[1], k.size, k.angle, k.response]
+                   for k in keypoints], dtype=np.float32)   # subpixel, not rounded
+    path = out_dir / f"{Path(image_name).stem}.npz"
+    np.savez_compressed(
+        path,
+        keypoints=kp,
+        descriptors=descriptors,          # dtype preserved: uint8 stays uint8
+        crs=np.array(crs_wkt),
+        transform=np.array(tuple(transform), dtype=np.float64),
+    )
+    return path
+```
+
+Written this way the peak working set is one frame plus one descriptor matrix, regardless of block size, and the store doubles as a cache: re-running the matching stage after a parameter change costs nothing in re-detection. The same out-of-core discipline governs the point-cloud stages later in the pipeline, described in [memory management for large point clouds](https://www.dronephotogrammetry.org/automated-image-alignment-feature-matching-workflows/memory-management-for-large-point-clouds/).
 
 ## 4. Enforcing CRS Consistency
 

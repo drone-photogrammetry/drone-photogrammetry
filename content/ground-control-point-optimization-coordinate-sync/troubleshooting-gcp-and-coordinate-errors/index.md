@@ -34,6 +34,7 @@ Effective GCP debugging is a sequence of elimination gates, ordered cheapest-fir
 <svg viewBox="0 0 820 620" role="img" aria-labelledby="tg-tree-title tg-tree-desc" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:auto;max-width:780px;margin:0 auto;font-family:inherit">
   <title id="tg-tree-title">Ordered diagnostic decision tree for GCP and coordinate errors</title>
   <desc id="tg-tree-desc">A top-to-bottom spine of four diagnostic checks, each of which branches right to a named cause when it fails and continues down when it passes. Check one asks whether axis order and CRS are sane; failing it means swap lon and lat or fix always_xy. Check two asks whether the UTM zone and hemisphere are correct; failing it means reproject to the right zone. Check three asks whether the vertical datum is consistent; failing it means use a geoid or compound CRS. Check four asks whether GCP tagging and distribution are acceptable; failing it means re-tag markers or add control. When every check passes, the flow reaches a green terminal box: residuals are within tolerance.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="820" height="620" fill="var(--surface)"/>
   <defs>
     <marker id="tg-head" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
     <marker id="tg-head-g" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="var(--accent-green)"/></marker>
@@ -141,6 +142,48 @@ def check_axis_and_crs(sample_lon: float, sample_lat: float, target_epsg: str) -
 
 If this gate fails, the fix is not in this page — it is the `always_xy` / axis-mapping discipline detailed in [coordinate transformation workflows in PyProj](https://www.dronephotogrammetry.org/ground-control-point-optimization-coordinate-sync/coordinate-transformation-workflows-in-pyproj/). Rebuild every transformer with the correct axis contract and re-derive the control coordinates before proceeding.
 
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="sig-t sig-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="sig-t">Offset signatures and the fault each one indicates</title>
+  <desc id="sig-d">Four plan views of the same survey block, each showing a different pattern of displacement between measured and reconstructed control. A uniform shift of every point in the same direction indicates a datum or geoid fault. A rotation about the block centre indicates a convergence or grid-north confusion. A radial expansion indicates a scale error, usually from a wrong altitude or focal length. A single displaced point among an otherwise clean set indicates a tagging or survey blunder at that point alone. Each signature is paired with its first diagnostic step.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <defs>
+    <marker id="sg-a" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="var(--accent-gold)"/></marker>
+  </defs>
+  <g stroke="var(--accent-gold)" stroke-width="1.8" marker-end="url(#sg-a)">
+    <line x1="70" y1="80" x2="96" y2="92"/><line x1="130" y1="80" x2="156" y2="92"/><line x1="190" y1="80" x2="216" y2="92"/>
+    <line x1="70" y1="140" x2="96" y2="152"/><line x1="130" y1="140" x2="156" y2="152"/><line x1="190" y1="140" x2="216" y2="152"/>
+  </g>
+  <text x="140" y="196" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">uniform shift</text>
+  <text x="140" y="218" text-anchor="middle" font-size="11.5" fill="var(--text)">datum or geoid</text>
+  <text x="140" y="240" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">check the declared vertical datum first</text>
+  <g stroke="var(--accent-gold)" stroke-width="1.8" marker-end="url(#sg-a)">
+    <line x1="330" y1="80" x2="356" y2="92"/><line x1="450" y1="80" x2="470" y2="100"/>
+    <line x1="330" y1="152" x2="352" y2="134"/><line x1="450" y1="152" x2="430" y2="136"/>
+  </g>
+  <circle cx="390" cy="116" r="3" fill="var(--text-soft)"/>
+  <text x="390" y="196" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">rotation</text>
+  <text x="390" y="218" text-anchor="middle" font-size="11.5" fill="var(--text)">grid convergence or true-north mix-up</text>
+  <text x="390" y="240" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">check which north the heading used</text>
+  <g stroke="var(--accent-gold)" stroke-width="1.8" marker-end="url(#sg-a)">
+    <line x1="590" y1="94" x2="570" y2="76"/><line x1="710" y1="94" x2="734" y2="76"/>
+    <line x1="590" y1="140" x2="568" y2="158"/><line x1="710" y1="140" x2="736" y2="158"/>
+  </g>
+  <circle cx="650" cy="116" r="3" fill="var(--text-soft)"/>
+  <text x="650" y="196" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">radial expansion</text>
+  <text x="650" y="218" text-anchor="middle" font-size="11.5" fill="var(--text)">scale error</text>
+  <text x="650" y="240" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">check flight altitude and focal length</text>
+  <g fill="var(--accent-green)">
+    <circle cx="330" cy="300" r="4"/><circle cx="390" cy="300" r="4"/><circle cx="450" cy="300" r="4"/>
+    <circle cx="330" cy="330" r="4"/><circle cx="450" cy="330" r="4"/>
+  </g>
+  <line x1="390" y1="330" x2="424" y2="348" stroke="var(--accent-red)" stroke-width="2" marker-end="url(#sg-a)"/>
+  <text x="640" y="306" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">one point displaced</text>
+  <text x="640" y="328" text-anchor="middle" font-size="11.5" fill="var(--text)">tagging or survey blunder at that point</text>
+  <text x="640" y="350" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">re-check its observations before anything else</text>
+</svg>
+
+*Figure 2 — Four signatures, four unrelated causes, and one glance to tell them apart. Plotting the displacement vectors is the first thing to do and is skipped surprisingly often.*
+
 ## Step 3: Confirm the UTM zone and hemisphere
 
 A model that is internally consistent but globally displaced by hundreds of kilometres is almost always a wrong UTM zone or a flipped hemisphere — a southern-hemisphere site processed as northern, so northings are off by 10,000,000 m (the false-northing offset). The check derives the *correct* zone from a representative longitude/latitude and compares it to the declared EPSG.
@@ -219,6 +262,48 @@ def audit_gcp_list(path: Path, min_obs: int = 3) -> list[str]:
 ```
 
 Under-observed or clustered control is a distribution problem: how those residuals then get spread across the model is the subject of [distributing GCP errors across orthomosaics](https://www.dronephotogrammetry.org/ground-control-point-optimization-coordinate-sync/distributing-gcp-errors-across-orthomosaics/), and the acceptance thresholds that decide whether the remaining residuals are tolerable at all come from [setting accuracy thresholds for survey projects](https://www.dronephotogrammetry.org/ground-control-point-optimization-coordinate-sync/setting-accuracy-thresholds-for-survey-projects/).
+
+<svg viewBox="0 0 860 360" role="img" aria-labelledby="ord3-t ord3-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="ord3-t">Diagnostic order: cheapest and most-likely first</title>
+  <desc id="ord3-d">Five diagnostic steps arranged by cost and by how often each is the actual cause. Checking axis order and the declared CRS is nearly free and is the most common cause. Confirming the UTM zone and hemisphere is likewise nearly free. Verifying the vertical datum and geoid grid costs a little more and is the next most common. Inspecting control observations and distribution costs more still. Re-running the reconstruction is by far the most expensive and is almost never the fix. An arrow shows that following the order strictly resolves most cases before any compute is spent.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="360" fill="var(--surface)"/>
+  <defs>
+    <marker id="o3-a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="var(--text-soft)"/></marker>
+  </defs>
+  <g>
+    <rect x="40" y="60" width="150" height="140" rx="9" fill="var(--primary-050)" stroke="var(--accent-green)" stroke-width="1.7"/>
+    <text x="115" y="88" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">1 · axis order</text>
+    <text x="115" y="112" text-anchor="middle" font-size="11.5" fill="var(--text)">and declared CRS</text>
+    <text x="115" y="146" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-green)">seconds</text>
+    <text x="115" y="172" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">most common cause</text>
+    <rect x="204" y="60" width="150" height="140" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+    <text x="279" y="88" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">2 · UTM zone</text>
+    <text x="279" y="112" text-anchor="middle" font-size="11.5" fill="var(--text)">and hemisphere</text>
+    <text x="279" y="146" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-green)">seconds</text>
+    <text x="279" y="172" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">zone edges especially</text>
+    <rect x="368" y="60" width="150" height="140" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+    <text x="443" y="88" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">3 · vertical datum</text>
+    <text x="443" y="112" text-anchor="middle" font-size="11.5" fill="var(--text)">and geoid grid</text>
+    <text x="443" y="146" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-gold)">a minute</text>
+    <text x="443" y="172" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">uniform Z offsets</text>
+    <rect x="532" y="60" width="150" height="140" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+    <text x="607" y="88" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">4 · observations</text>
+    <text x="607" y="112" text-anchor="middle" font-size="11.5" fill="var(--text)">and distribution</text>
+    <text x="607" y="146" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-gold)">minutes</text>
+    <text x="607" y="172" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">per-point residuals</text>
+    <rect x="696" y="60" width="150" height="140" rx="9" fill="var(--surface)" stroke="var(--accent-red)" stroke-width="1.7"/>
+    <text x="771" y="88" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">5 · re-run</text>
+    <text x="771" y="112" text-anchor="middle" font-size="11.5" fill="var(--text)">the reconstruction</text>
+    <text x="771" y="146" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-red)">hours</text>
+    <text x="771" y="172" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">rarely the fix</text>
+  </g>
+  <line x1="40" y1="238" x2="840" y2="238" stroke="var(--text-soft)" stroke-width="2" marker-end="url(#o3-a)"/>
+  <text x="430" y="268" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text-soft)">increasing cost, decreasing likelihood →</text>
+  <text x="430" y="308" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">Most coordinate complaints are resolved in the first two columns, before any compute is spent.</text>
+  <text x="430" y="334" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Starting at column five is common, expensive, and usually ends by discovering a column-one fault anyway.</text>
+</svg>
+
+*Figure 3 — The order is not arbitrary: cost rises left to right while likelihood falls, so working strictly left to right is both the fastest route and the cheapest one.*
 
 ## Symptom-signature reference
 

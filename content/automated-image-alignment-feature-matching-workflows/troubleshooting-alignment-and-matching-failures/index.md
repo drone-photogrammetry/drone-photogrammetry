@@ -35,6 +35,7 @@ Every alignment failure belongs to exactly one stage, and the whole point of tri
 <svg viewBox="0 0 880 520" role="img" aria-labelledby="tamf-title tamf-desc" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:auto;max-width:840px;margin:0 auto;font-family:inherit">
   <title id="tamf-title">Diagnostic decision tree routing an alignment symptom to a stage, check, and fix</title>
   <desc id="tamf-desc">A top-down decision tree. The root is a failed or low-quality alignment. It branches to three stage owners. The extraction stage owns too few features on low-texture terrain, checked by keypoints per frame below a floor. The matching stage owns a sparse or broken match graph and RANSAC inlier collapse, checked by inlier ratio and edge count. The bundle adjustment stage owns solver divergence and disconnected submodels, checked by solver status and connected components. Each stage points to its fix: tune the detector, tune the matcher and RANSAC threshold, or condition the solver and reconnect components.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="880" height="520" fill="var(--surface)"/>
   <defs>
     <marker id="tamf-ah" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
   </defs>
@@ -195,6 +196,31 @@ def diagnose_solve(result, residual_fn, params) -> dict:
 
 A `non_finite` flag means a track triangulated behind a camera — guard the projection and drop that track. A high median reprojection error with finite residuals usually means a wrong intrinsic matrix from bad EXIF, not a solver setting. The conditioning, robust-loss, and Jacobian-sparsity fixes are all in [optimizing bundle adjustment with Python](https://www.dronephotogrammetry.org/automated-image-alignment-feature-matching-workflows/optimizing-bundle-adjustment-with-python/).
 
+<svg viewBox="0 0 840 400" role="img" aria-labelledby="dv-t dv-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="dv-t">Three shapes a bundle-adjustment cost curve takes, and what each means</title>
+  <desc id="dv-d">Three small cost-versus-iteration plots side by side. The first, healthy convergence, falls steeply then flattens to a low plateau. The second, divergence, falls briefly and then rises without bound, which indicates a gross outlier or a bad initial pose. The third, stall, drops a little and then runs flat at a high cost, which indicates a degenerate or under-constrained configuration rather than a numerical problem. Under each plot is the first thing to check: outlier rejection for divergence, and the tie-point geometry for a stall.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="840" height="400" fill="var(--surface)"/>
+  <text x="150" y="40" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-green)">Converging</text>
+  <path d="M50,60 H250 V240 H50 Z" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <polyline points="62,80 90,140 120,190 160,218 200,228 238,230" fill="none" stroke="var(--accent-green)" stroke-width="2.6"/>
+  <text x="150" y="268" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--text)">steep fall, low plateau</text>
+  <text x="150" y="290" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">nothing to do</text>
+  <text x="420" y="40" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-red)">Diverging</text>
+  <path d="M320,60 H520 V240 H320 Z" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <polyline points="332,150 356,182 380,196 410,168 450,116 490,80 508,68" fill="none" stroke="var(--accent-red)" stroke-width="2.6"/>
+  <text x="420" y="268" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--text)">falls, then climbs away</text>
+  <text x="420" y="290" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">check outlier rejection and initial poses</text>
+  <text x="690" y="40" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-gold)">Stalled</text>
+  <path d="M590,60 H790 V240 H590 Z" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <polyline points="602,92 626,110 656,118 700,120 740,121 778,121" fill="none" stroke="var(--accent-gold)" stroke-width="2.6"/>
+  <text x="690" y="268" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--text)">flat at a high cost</text>
+  <text x="690" y="290" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">check tie-point geometry, not the solver</text>
+  <text x="420" y="336" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">All three are reported as "did not converge". Only the shape distinguishes them.</text>
+  <text x="420" y="362" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Log the cost per iteration, always — it is the cheapest diagnostic in the pipeline and it is usually discarded.</text>
+</svg>
+
+*Figure 2 — Three different faults, one error message. Keeping the per-iteration cost turns a coin-flip between "bad data" and "bad configuration" into a one-glance answer.*
+
 ## Step 4: Reconnect disconnected components and submodels
 
 A block can pass every per-stage check and still reconstruct into two or more pieces floating in independent coordinate frames — OpenSfM calls these separate submodels. The cause is a gap in the view graph: a strip of frames with no verified edge bridging it to the rest. A union-find over accepted edges finds the split deterministically, before the solver wastes time optimising disconnected geometry.
@@ -249,6 +275,43 @@ print(f"stage RSS delta: {after - before:.0f} MB (peak {after:.0f} MB)")
 ```
 
 If the delta approaches physical RAM, stream descriptors out-of-core, tile the dense-matching workload, and cap worker counts so concurrent processes do not sum past the memory ceiling — the full treatment is in [memory management for large point clouds](https://www.dronephotogrammetry.org/automated-image-alignment-feature-matching-workflows/memory-management-for-large-point-clouds/). Drift without GPS is the related symptom here: a block that connects internally but slides off true position because no georeference anchors it. That is a coordinate problem — feed validated GPS priors or surveyed control before optimisation rather than trying to patch it after export.
+
+<svg viewBox="0 0 860 400" role="img" aria-labelledby="cc-t cc-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="cc-t">A match graph that has split into components</title>
+  <desc id="cc-d">A graph of images as nodes and verified match pairs as edges. On the left, a dense cluster of nodes is heavily interconnected. On the right, a second dense cluster is likewise interconnected. Between them only a single thin edge exists, drawn dashed and labelled as a weak bridge with too few inliers to survive verification. When that edge is dropped the graph becomes two components, and the reconstruction produces two internally consistent submodels that float relative to one another. A note gives the detection: compute connected components on the verified pair graph before reconstruction, not after.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="400" fill="var(--surface)"/>
+  <g stroke="var(--primary)" stroke-width="1.4" opacity="0.75">
+    <line x1="110" y1="120" x2="200" y2="90"/><line x1="110" y1="120" x2="180" y2="180"/>
+    <line x1="200" y1="90" x2="290" y2="130"/><line x1="180" y1="180" x2="290" y2="130"/>
+    <line x1="180" y1="180" x2="150" y2="250"/><line x1="290" y1="130" x2="250" y2="230"/>
+    <line x1="150" y1="250" x2="250" y2="230"/><line x1="110" y1="120" x2="290" y2="130"/>
+    <line x1="200" y1="90" x2="250" y2="230"/>
+  </g>
+  <g fill="var(--primary)">
+    <circle cx="110" cy="120" r="9"/><circle cx="200" cy="90" r="9"/><circle cx="290" cy="130" r="9"/>
+    <circle cx="180" cy="180" r="9"/><circle cx="150" cy="250" r="9"/><circle cx="250" cy="230" r="9"/>
+  </g>
+  <text x="200" y="60" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--primary-700)">component A — 143 images</text>
+  <g stroke="var(--accent-violet)" stroke-width="1.4" opacity="0.75">
+    <line x1="580" y1="110" x2="670" y2="90"/><line x1="580" y1="110" x2="650" y2="180"/>
+    <line x1="670" y1="90" x2="750" y2="140"/><line x1="650" y1="180" x2="750" y2="140"/>
+    <line x1="650" y1="180" x2="620" y2="250"/><line x1="750" y1="140" x2="710" y2="240"/>
+    <line x1="620" y1="250" x2="710" y2="240"/><line x1="580" y1="110" x2="750" y2="140"/>
+  </g>
+  <g fill="var(--accent-violet)">
+    <circle cx="580" cy="110" r="9"/><circle cx="670" cy="90" r="9"/><circle cx="750" cy="140" r="9"/>
+    <circle cx="650" cy="180" r="9"/><circle cx="620" cy="250" r="9"/><circle cx="710" cy="240" r="9"/>
+  </g>
+  <text x="670" y="60" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-violet)">component B — 98 images</text>
+  <line x1="299" y1="150" x2="571" y2="128" stroke="var(--accent-red)" stroke-width="2" stroke-dasharray="7 5"/>
+  <text x="435" y="176" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--accent-red)">single bridge, 11 inliers</text>
+  <text x="435" y="198" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">below the verification floor — dropped</text>
+  <text x="430" y="308" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">Two components reconstruct perfectly and float relative to each other.</text>
+  <text x="430" y="332" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Every per-image and per-pair statistic looks healthy, because within each component it is.</text>
+  <text x="430" y="360" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Detect it by running connected components on the verified pair graph before reconstruction starts.</text>
+</svg>
+
+*Figure 3 — The failure that no per-image metric catches. Connectivity is a property of the graph, so it has to be tested on the graph — one cheap traversal that turns a mystifying double reconstruction into a named, fixable condition.*
 
 ## Symptom-signature table
 

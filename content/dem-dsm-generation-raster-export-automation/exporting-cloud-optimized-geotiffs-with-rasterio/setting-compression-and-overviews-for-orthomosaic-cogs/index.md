@@ -25,6 +25,7 @@ This tuning sits on top of the structural export covered in [exporting Cloud-Opt
 <svg viewBox="0 0 760 268" role="img" aria-labelledby="cogtune-title cogtune-desc" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:auto;max-width:720px;margin:0 auto;font-family:inherit">
   <title id="cogtune-title">Choosing codec, predictor, and resampling by raster type</title>
   <desc id="cogtune-desc">A decision diagram branching from a single raster-type question into three outcomes. The top box asks what the raster type is. A branch to RGB 8-bit orthomosaic leads to a box recommending JPEG quality 85 for visual or DEFLATE predictor 2 for lossless, with average resampling. A branch to float32 DEM leads to a box recommending ZSTD or DEFLATE with predictor 3 and average resampling. A branch to palettized or categorical leads to a box recommending DEFLATE predictor 2 with nearest or mode resampling.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="760" height="268" fill="var(--surface)"/>
   <defs>
     <marker id="cogtune-head" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
   </defs>
@@ -51,6 +52,42 @@ This tuning sits on top of the structural export covered in [exporting Cloud-Opt
   <text x="628" y="218" text-anchor="middle" font-size="11" fill="currentColor">nearest / mode</text>
   <text x="628" y="235" text-anchor="middle" font-size="11" fill="currentColor">preserve exact values</text>
 </svg>
+
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="pred-t pred-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="pred-t">What the compression predictor does to a smooth elevation profile</title>
+  <desc id="pred-d">A row of elevation samples shown twice. Above, the raw values along a gentle slope: large numbers that differ from each other only slightly, which a general-purpose compressor cannot exploit because each value is distinct. Below, the same row after the horizontal differencing predictor: the values become a run of small, repeated deltas, which compresses far better. A note explains that predictor 2 differences integers and predictor 3 differences floating-point values, and that using predictor 2 on float data produces a file that is larger than no predictor at all.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <text x="430" y="44" text-anchor="middle" font-size="13" font-weight="700" fill="var(--primary-700)">raw elevation samples along one row</text>
+  <g font-size="12" fill="var(--text)" font-weight="650">
+    <text x="90" y="96" text-anchor="middle">412.06</text>
+    <text x="190" y="96" text-anchor="middle">412.11</text>
+    <text x="290" y="96" text-anchor="middle">412.15</text>
+    <text x="390" y="96" text-anchor="middle">412.20</text>
+    <text x="490" y="96" text-anchor="middle">412.24</text>
+    <text x="590" y="96" text-anchor="middle">412.29</text>
+    <text x="690" y="96" text-anchor="middle">412.33</text>
+    <text x="790" y="96" text-anchor="middle">412.38</text>
+  </g>
+  <text x="430" y="128" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">every value distinct — nothing for a byte-level compressor to repeat</text>
+  <path d="M120,160 H740" fill="none" stroke="var(--border-strong)" stroke-width="1.4" stroke-dasharray="6 4"/>
+  <text x="430" y="188" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-green)">after horizontal differencing (PREDICTOR)</text>
+  <g font-size="12" fill="var(--text)" font-weight="650">
+    <text x="90" y="228" text-anchor="middle">412.06</text>
+    <text x="190" y="228" text-anchor="middle">+0.05</text>
+    <text x="290" y="228" text-anchor="middle">+0.04</text>
+    <text x="390" y="228" text-anchor="middle">+0.05</text>
+    <text x="490" y="228" text-anchor="middle">+0.04</text>
+    <text x="590" y="228" text-anchor="middle">+0.05</text>
+    <text x="690" y="228" text-anchor="middle">+0.04</text>
+    <text x="790" y="228" text-anchor="middle">+0.05</text>
+  </g>
+  <text x="430" y="258" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">a short alphabet of repeating deltas — typically 30–50% smaller after DEFLATE or ZSTD</text>
+  <rect x="120" y="286" width="620" height="72" rx="9" fill="var(--surface)" stroke="var(--accent-gold)" stroke-width="1.6"/>
+  <text x="430" y="314" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">PREDICTOR=2 differences integers · PREDICTOR=3 differences floats</text>
+  <text x="430" y="338" text-anchor="middle" font-size="11.5" fill="var(--text)">Using 2 on a float32 DEM differences the raw bytes of the mantissa and makes the file larger than no predictor at all.</text>
+</svg>
+
+*Figure 2 — The predictor is why a DEM compresses well at all. It is also the one option whose wrong value costs you size rather than correctness, which is what makes it easy to leave misconfigured for years.*
 
 ## Minimal reproducible solution
 
@@ -93,6 +130,39 @@ def tuned_cog(src_path: str, dst_path: str, *, visual: bool = False) -> None:
 
 The single most impactful line is `predictor: 3` on the float branch — it is what stops a DEM COG from being twice its necessary size. The `colormap` check runs before the visual branch so a single-band palettized raster never gets JPEG'd (which would destroy its exact class values). The `jpeg` base profile sets YCbCr photometric interpretation, which is what makes JPEG on RGB compress well.
 
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="ovc-t ovc-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="ovc-t">How many overview levels a raster actually needs</title>
+  <desc id="ovc-d">A pyramid of decimation levels for a twenty-thousand by twenty-thousand pixel orthomosaic. Each level halves both dimensions: level two is ten thousand square, level four is five thousand, and so on down to level sixty-four which is roughly three hundred pixels square and fits in a single tile. A marker shows the stopping rule: build levels until the smallest overview fits within one block, because a further level adds a directory entry and saves nothing. Beside the pyramid, the cumulative size overhead is given as approximately a third of the base image.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <g>
+    <rect x="60" y="54" width="400" height="40" rx="4" fill="var(--primary)" opacity="0.9"/>
+    <text x="260" y="80" text-anchor="middle" font-size="12" font-weight="700" fill="var(--on-accent)">base · 20000 × 20000</text>
+    <rect x="60" y="102" width="200" height="36" rx="4" fill="var(--primary)" opacity="0.75"/>
+    <text x="160" y="126" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--on-accent)">/2 · 10000</text>
+    <rect x="60" y="146" width="100" height="32" rx="4" fill="var(--primary)" opacity="0.62"/>
+    <text x="110" y="168" text-anchor="middle" font-size="11" font-weight="700" fill="var(--on-accent)">/4</text>
+    <rect x="60" y="186" width="50" height="28" rx="4" fill="var(--primary)" opacity="0.5"/>
+    <rect x="60" y="222" width="26" height="24" rx="4" fill="var(--primary)" opacity="0.4"/>
+    <rect x="60" y="254" width="14" height="20" rx="3" fill="var(--primary)" opacity="0.32"/>
+  </g>
+  <g font-size="11.5" fill="var(--text)">
+    <text x="124" y="206" text-anchor="start">/8 · 2500 px</text>
+    <text x="100" y="240" text-anchor="start">/16 · 1250 px</text>
+    <text x="88" y="270" text-anchor="start">/32 · 625 px</text>
+    <text x="88" y="298" text-anchor="start" font-weight="700" fill="var(--accent-green)">/64 · 312 px — fits one 512 px tile: stop here</text>
+  </g>
+  <rect x="520" y="70" width="300" height="180" rx="10" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="670" y="102" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--primary-700)">the stopping rule</text>
+  <text x="670" y="132" text-anchor="middle" font-size="11.5" fill="var(--text)">build levels until the smallest</text>
+  <text x="670" y="152" text-anchor="middle" font-size="11.5" fill="var(--text)">overview fits inside one block</text>
+  <text x="670" y="184" text-anchor="middle" font-size="11.5" fill="var(--text)">one more level costs a directory</text>
+  <text x="670" y="204" text-anchor="middle" font-size="11.5" fill="var(--text)">entry and saves no requests</text>
+  <text x="670" y="234" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--text)">total overhead ≈ 33% of the base</text>
+  <text x="430" y="344" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Too few levels and a zoomed-out client decodes full-resolution tiles it will throw away; too many and you pay for entries nobody requests.</text>
+</svg>
+
+*Figure 3 — Overview depth has a terminating condition, and it is not a matter of taste: stop when the top of the pyramid fits in one tile. The one-third size overhead is the price of the whole feature.*
+
 ## Edge-case matrix
 
 The inputs a real orthomosaic pipeline produces, and how each should be tuned.
@@ -129,6 +199,8 @@ def assert_tuning(src_path: str, cog_path: str, min_ratio: float = 1.3) -> None:
 
 The `IMAGE_STRUCTURE` tags report the codec and predictor GDAL actually wrote, which catches the case where an option was silently ignored because the GDAL build did not support it. A compression ratio at or below 1.0 on a float DEM is the signature of a missing predictor `3`.
 
+One measurement is worth taking once per project rather than trusting a table: time a realistic read pattern, not just the file size. A codec that produces a 10% smaller file but decodes 40% slower is a poor trade for a raster served to a web map, where every pan and zoom pays the decode cost, and a good trade for an archive that is written once and read rarely. The right compression setting is a property of how the raster will be used, and that is knowable at export time.
+
 ## When to escalate
 
 This page tunes a raster that is already a valid COG. Escalate when the problem is elsewhere:
@@ -136,6 +208,8 @@ This page tunes a raster that is already a valid COG. Escalate when the problem 
 - **The file fails validation outright** (not tiled, no overviews, wrong ordering) — that is a structural fault, fixed in [fixing COG validation errors in GDAL](https://www.dronephotogrammetry.org/dem-dsm-generation-raster-export-automation/exporting-cloud-optimized-geotiffs-with-rasterio/fixing-cog-validation-errors-in-gdal/), not a tuning one.
 - **You need the full export walkthrough** with profiles, BigTIFF, and NoData handling — return to [exporting Cloud-Optimized GeoTIFFs with Rasterio](https://www.dronephotogrammetry.org/dem-dsm-generation-raster-export-automation/exporting-cloud-optimized-geotiffs-with-rasterio/).
 - **The write runs out of memory** on a huge mosaic before tuning even matters — see [decoding GDAL "cannot allocate memory" on export](https://www.dronephotogrammetry.org/dem-dsm-generation-raster-export-automation/troubleshooting-dem-and-raster-export-failures/decoding-gdal-cannot-allocate-memory-on-export/).
+
+Whatever combination you settle on, record it in the run manifest beside the raster it produced, so a later size or performance comparison is between known configurations rather than between guesses.
 
 ## Related
 

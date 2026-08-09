@@ -21,6 +21,7 @@ The three signatures worth separating are: a **single-marker spike** (one X/Y/Z 
 <svg viewBox="0 0 860 380" role="img" aria-labelledby="ir-flow-title ir-flow-desc" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:auto;max-width:800px;margin:0 auto;font-family:inherit">
   <title id="ir-flow-title">Classifying ODM GCP residuals into three actionable patterns</title>
   <desc id="ir-flow-desc">A top box parses the per-marker residuals into signed X, Y, and Z components and the RMSE. Three arrows fan down from it to three outcome boxes: a single-marker spike, meaning one component is far above the rest, which is fixed by dropping or re-shooting one marker; a systematic bias, meaning the error grows across the site or all markers shift the same way, which is a CRS or zone problem; and a vertical-only bias, meaning X and Y are clean while every Z is off by a similar amount, which is a geoid or datum mismatch.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
   <defs>
     <marker id="ir-head" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
   </defs>
@@ -122,6 +123,37 @@ def iterate_removals(records: list[dict], k: float = 3.0,
 
 Hitting the `min_markers` floor is itself a signal: if you are still deleting markers when only five remain, the problem is not a handful of bad points, it is a bad flight or a systematic error, and you should stop and re-check the CRS before you delete your way to a meaningless "clean" RMSE.
 
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="rep-t rep-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="rep-t">Reading an ODM ground control report line by line</title>
+  <desc id="rep-d">An annotated layout of the report ODM writes after a georeferenced run. A per-point section lists each control point with its residual in easting, northing and elevation, and the number of image observations that survived. A summary line gives the overall root-mean-square error. Three annotations explain what each part does and does not mean: the per-point residuals describe only the points that were used, the observation count reveals a point that was almost dropped, and the summary is an average that a single large residual can hide inside.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <rect x="40" y="50" width="450" height="270" rx="10" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="265" y="80" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--primary-700)">geo_registration report (excerpt)</text>
+  <g font-size="11.5" fill="var(--text)">
+    <text x="70" y="112" text-anchor="start">point       dE      dN      dZ    obs</text>
+    <text x="70" y="140" text-anchor="start">GCP01    0.012  -0.008   0.021    6</text>
+    <text x="70" y="164" text-anchor="start">GCP02   -0.005   0.014  -0.017    5</text>
+    <text x="70" y="188" text-anchor="start">GCP03    0.089  -0.061   0.140    2</text>
+    <text x="70" y="212" text-anchor="start">GCP04    0.003   0.007   0.011    7</text>
+    <text x="70" y="236" text-anchor="start">GCP05   -0.010  -0.004   0.019    6</text>
+    <text x="70" y="276" text-anchor="start" font-weight="700">RMSE  0.041 m horizontal, 0.068 m vertical</text>
+  </g>
+  <rect x="520" y="60" width="300" height="80" rx="9" fill="var(--surface)" stroke="var(--accent-gold)" stroke-width="1.6"/>
+  <text x="670" y="88" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">GCP03 has only 2 observations</text>
+  <text x="670" y="110" text-anchor="middle" font-size="11.5" fill="var(--text)">barely triangulated — its residual is</text>
+  <text x="670" y="128" text-anchor="middle" font-size="11.5" fill="var(--text)">large because it is weakly constrained</text>
+  <rect x="520" y="156" width="300" height="80" rx="9" fill="var(--surface)" stroke="var(--accent-red)" stroke-width="1.6"/>
+  <text x="670" y="184" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">the RMSE hides GCP03</text>
+  <text x="670" y="206" text-anchor="middle" font-size="11.5" fill="var(--text)">one point at 14 cm averaged with four</text>
+  <text x="670" y="224" text-anchor="middle" font-size="11.5" fill="var(--text)">at 2 cm still reports under 7 cm</text>
+  <rect x="520" y="252" width="300" height="68" rx="9" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.6"/>
+  <text x="670" y="280" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text)">these are control residuals</text>
+  <text x="670" y="302" text-anchor="middle" font-size="11.5" fill="var(--text)">not an accuracy statement</text>
+  <text x="430" y="356" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Read the observation column first: a low count explains a large residual and usually points at a tagging problem, not a survey one.</text>
+</svg>
+
+*Figure 2 — The report is three different statements printed together. Reading the summary alone discards the two columns that explain it.*
+
 ## Edge-case matrix
 
 These are the residual patterns real ODM projects produce and what each one actually means.
@@ -136,6 +168,35 @@ These are the residual patterns real ODM projects produce and what each one actu
 | Fewer markers in report than in gcp_list.txt | dropped markers had too few image observations | re-tag those markers with ≥3 observations before re-run |
 
 A systematic bias masquerading as low RMSE is the dangerous one: because the error is uniform, the root-mean-square of the residuals *about their own mean* can look acceptable even though every point is displaced. Never read RMSE without also reading the mean signed residual per axis.
+
+<svg viewBox="0 0 860 360" role="img" aria-labelledby="rms-t rms-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="rms-t">Why a mean hides what a maximum reveals</title>
+  <desc id="rms-d">Two sets of control residuals with the same root-mean-square error. In the first, every point sits near four centimetres — a uniformly moderate result that describes the whole block honestly. In the second, nine points sit near one centimetre and one sits at thirteen, which produces the same summary figure but describes a block that is excellent everywhere except one corner. Beneath, three statistics are compared for their usefulness: the mean and RMSE are identical across both sets, while the maximum and the ninety-fifth percentile separate them immediately.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="360" fill="var(--surface)"/>
+  <text x="215" y="46" text-anchor="middle" font-size="13" font-weight="700" fill="var(--primary-700)">uniformly moderate</text>
+  <line x1="60" y1="70" x2="60" y2="220" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <line x1="60" y1="220" x2="380" y2="220" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <g fill="var(--primary)">
+    <circle cx="90" cy="168" r="5"/><circle cx="122" cy="172" r="5"/><circle cx="154" cy="164" r="5"/><circle cx="186" cy="176" r="5"/><circle cx="218" cy="166" r="5"/>
+    <circle cx="250" cy="174" r="5"/><circle cx="282" cy="168" r="5"/><circle cx="314" cy="170" r="5"/><circle cx="346" cy="166" r="5"/><circle cx="370" cy="172" r="5"/>
+  </g>
+  <text x="215" y="252" text-anchor="middle" font-size="11.5" fill="var(--text)">every point near 4 cm</text>
+  <text x="645" y="46" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-red)">one bad corner</text>
+  <line x1="490" y1="70" x2="490" y2="220" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <line x1="490" y1="220" x2="810" y2="220" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <g fill="var(--primary)">
+    <circle cx="520" cy="206" r="5"/><circle cx="552" cy="208" r="5"/><circle cx="584" cy="204" r="5"/><circle cx="616" cy="210" r="5"/><circle cx="648" cy="206" r="5"/>
+    <circle cx="680" cy="208" r="5"/><circle cx="712" cy="204" r="5"/><circle cx="744" cy="209" r="5"/><circle cx="776" cy="206" r="5"/>
+  </g>
+  <circle cx="800" cy="84" r="6" fill="var(--accent-red)"/>
+  <text x="800" y="70" text-anchor="middle" font-size="11" font-weight="700" fill="var(--accent-red)">13 cm</text>
+  <text x="645" y="252" text-anchor="middle" font-size="11.5" fill="var(--text)">nine near 1 cm, one at 13 cm</text>
+  <text x="430" y="296" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">both sets report the same RMSE</text>
+  <text x="430" y="322" text-anchor="middle" font-size="11.5" fill="var(--text)">mean: identical · RMSE: identical · maximum and 95th percentile: obviously different</text>
+  <text x="430" y="346" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Report the maximum alongside the summary, always — it is the statistic a client's own check point will encounter.</text>
+</svg>
+
+*Figure 3 — A single number cannot describe a spatial error field. Publishing the maximum next to the RMSE costs one line and prevents the most common misreading of an accuracy report.*
 
 ## Verification snippet
 

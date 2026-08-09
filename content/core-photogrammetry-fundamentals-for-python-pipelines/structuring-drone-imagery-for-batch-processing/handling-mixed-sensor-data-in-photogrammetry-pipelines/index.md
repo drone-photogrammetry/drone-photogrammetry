@@ -70,6 +70,36 @@ def profile_images(image_dir: str, max_focal_variance: float = 0.03) -> dict:
 
 A profile that trips the focal-variance warning must be reconstructed with intrinsics **locked** (refinement disabled) rather than refined per image, and a profile that mixes resolutions must be resampled to a shared GSD before ingest. Both actions are covered next.
 
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="mx-t mx-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="mx-t">Two payloads over one site, and the three things that differ</title>
+  <desc id="mx-d">Two flight footprints over the same area, one from an RGB payload flown low and one from a multispectral payload flown higher. Three differences are annotated between them: ground sample distance, because the sensors and altitudes differ; spectral response, because the multispectral bands do not overlap the RGB channels; and exposure timing, because the two payloads trigger independently. Each difference is paired with the reconstruction stage it breaks — feature scale for GSD, descriptor similarity for spectral response, and position interpolation for timing.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <path d="M60,60 H420 V250 H60 Z" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.7"/>
+  <text x="240" y="88" text-anchor="middle" font-size="13" font-weight="700" fill="var(--primary-700)">RGB payload · 70 m</text>
+  <text x="240" y="112" text-anchor="middle" font-size="11.5" fill="var(--text)">GSD 1.9 cm · 3 bands · 1 Hz</text>
+  <g fill="var(--primary)">
+    <circle cx="110" cy="150" r="3"/><circle cx="150" cy="150" r="3"/><circle cx="190" cy="150" r="3"/><circle cx="230" cy="150" r="3"/><circle cx="270" cy="150" r="3"/><circle cx="310" cy="150" r="3"/><circle cx="350" cy="150" r="3"/>
+    <circle cx="110" cy="200" r="3"/><circle cx="150" cy="200" r="3"/><circle cx="190" cy="200" r="3"/><circle cx="230" cy="200" r="3"/><circle cx="270" cy="200" r="3"/><circle cx="310" cy="200" r="3"/><circle cx="350" cy="200" r="3"/>
+  </g>
+  <text x="240" y="232" text-anchor="middle" font-size="11" fill="var(--muted)">dense exposures, fine texture</text>
+  <path d="M470,60 H800 V250 H470 Z" fill="var(--surface-2)" stroke="var(--accent-violet)" stroke-width="1.7"/>
+  <text x="635" y="88" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-violet)">Multispectral · 120 m</text>
+  <text x="635" y="112" text-anchor="middle" font-size="11.5" fill="var(--text)">GSD 8.1 cm · 5 narrow bands · 0.5 Hz</text>
+  <g fill="var(--accent-violet)">
+    <circle cx="520" cy="150" r="4"/><circle cx="600" cy="150" r="4"/><circle cx="680" cy="150" r="4"/><circle cx="760" cy="150" r="4"/>
+    <circle cx="520" cy="200" r="4"/><circle cx="600" cy="200" r="4"/><circle cx="680" cy="200" r="4"/><circle cx="760" cy="200" r="4"/>
+  </g>
+  <text x="635" y="232" text-anchor="middle" font-size="11" fill="var(--muted)">sparse exposures, coarse texture</text>
+  <g font-size="11.5" fill="var(--text)">
+    <text x="430" y="292" text-anchor="middle" font-weight="700">4× GSD ratio → feature scales do not overlap</text>
+    <text x="430" y="316" text-anchor="middle" font-weight="700">disjoint spectral bands → descriptors are not comparable</text>
+    <text x="430" y="340" text-anchor="middle" font-weight="700">independent triggers → positions must be interpolated, not matched by index</text>
+  </g>
+  <text x="430" y="368" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Any one of the three alone is manageable; together they are why a naive merged folder simply fails to align.</text>
+</svg>
+
+*Figure 2 — Two payloads do not produce one dataset. Each of the three differences breaks a different stage, which is why the fix is a routing decision at ingest rather than a parameter later on.*
+
 ## Harmonizing GSD and radiometry across payloads
 
 Once the gate has grouped frames, bring every group onto a common pixel footprint. The target GSD for a frame is set by the capture geometry:
@@ -140,6 +170,37 @@ def run_locked_sfm(image_dir: str) -> None:
     ], check=True)
 ```
 
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="rt2-t rt2-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="rt2-t">Routing mixed payloads: reconstruct separately, then co-register</title>
+  <desc id="rt2-d">A pipeline that splits at ingest. Frames are classified by camera make, model and band count into an RGB group and a multispectral group. Each group runs its own reconstruction with its own camera model, producing two independent products. The two are then co-registered through shared ground control rather than through shared features, because their descriptors are not comparable. A rejected alternative is drawn below and crossed through: throwing both groups into one reconstruction, which forces a single camera model onto two different sensors.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <defs>
+    <marker id="rt2-a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
+  </defs>
+  <rect x="40" y="106" width="170" height="66" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="125" y="134" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">classify at ingest</text>
+  <text x="125" y="156" text-anchor="middle" font-size="11" fill="var(--muted)">make · model · band count</text>
+  <line x1="214" y1="124" x2="266" y2="86" stroke="currentColor" stroke-width="1.5" marker-end="url(#rt2-a)"/>
+  <line x1="214" y1="154" x2="266" y2="192" stroke="currentColor" stroke-width="1.5" marker-end="url(#rt2-a)"/>
+  <rect x="270" y="52" width="200" height="66" rx="9" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.6"/>
+  <text x="370" y="80" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">RGB reconstruction</text>
+  <text x="370" y="102" text-anchor="middle" font-size="11" fill="var(--muted)">its own camera model</text>
+  <rect x="270" y="160" width="200" height="66" rx="9" fill="var(--surface-2)" stroke="var(--accent-violet)" stroke-width="1.6"/>
+  <text x="370" y="188" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">multispectral run</text>
+  <text x="370" y="210" text-anchor="middle" font-size="11" fill="var(--muted)">its own camera model</text>
+  <line x1="474" y1="86" x2="530" y2="124" stroke="currentColor" stroke-width="1.5" marker-end="url(#rt2-a)"/>
+  <line x1="474" y1="192" x2="530" y2="154" stroke="currentColor" stroke-width="1.5" marker-end="url(#rt2-a)"/>
+  <rect x="534" y="106" width="280" height="66" rx="9" fill="var(--surface)" stroke="var(--accent-green)" stroke-width="1.7"/>
+  <text x="674" y="134" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">co-register on ground control</text>
+  <text x="674" y="156" text-anchor="middle" font-size="11" fill="var(--muted)">shared coordinates, not shared features</text>
+  <rect x="120" y="256" width="620" height="70" rx="9" fill="var(--surface)" stroke="var(--accent-red)" stroke-width="1.6" stroke-dasharray="6 4"/>
+  <text x="430" y="284" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-red)">rejected: one folder, one reconstruction</text>
+  <text x="430" y="308" text-anchor="middle" font-size="11.5" fill="var(--text)">forces a single camera model onto two sensors — the fit absorbs the difference as distortion</text>
+  <text x="430" y="356" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Co-registering finished products is boring and reliable; matching across payloads is neither.</text>
+</svg>
+
+*Figure 3 — The routing decision belongs at ingest, where the metadata that distinguishes the payloads is still present. Downstream, both groups look like anonymous frames and the distinction cannot be recovered.*
+
 ## Deterministic fallback routing
 
 A mixed block will sometimes refuse to register no matter how the matcher is tuned, and an automated run must degrade gracefully instead of aborting. Route on the alignment report: when inlier counts or reprojection error breach their bounds, fall back to sequential pairwise alignment with ground control point injection, and if that still fails, isolate the offending payload and process it on its own rather than letting it fragment the whole reconstruction.
@@ -147,6 +208,7 @@ A mixed block will sometimes refuse to register no matter how the matcher is tun
 <svg viewBox="0 0 760 540" role="img" aria-label="PipelineRouter fallback decision tree. A cross-sensor match report carrying inlier count, reprojection error, and track length feeds the first gate: are inliers at least 30 and mean reprojection error at most 2.0 pixels? If yes, the block proceeds to dense bundle adjustment. If no, the router falls back to sequential pairwise alignment with ground control point injection, then asks whether the block recovered. If recovered, it proceeds to dense bundle adjustment; if not, the offending payload is isolated for separate processing so it cannot fragment the whole reconstruction." xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
   <title>PipelineRouter deterministic fallback routing for a mixed-sensor block</title>
   <desc>The cross-sensor match report enters a gate on inlier count and reprojection error. Passing blocks proceed to dense bundle adjustment. Failing blocks degrade to sequential pairwise alignment with GCP injection; if that recovers they rejoin dense reconstruction, otherwise the payload is isolated for separate processing.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="760" height="540" fill="var(--surface)"/>
   <defs>
     <marker id="msr-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto-start-reverse">
       <path d="M1.5,1.5 L8.5,5 L1.5,8.5" fill="none" stroke="currentColor" stroke-width="1.6"/>

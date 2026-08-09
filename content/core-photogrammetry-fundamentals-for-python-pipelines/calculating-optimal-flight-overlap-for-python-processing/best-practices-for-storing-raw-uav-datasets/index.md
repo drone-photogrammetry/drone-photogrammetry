@@ -44,6 +44,7 @@ Names use ISO 8601 dates (`YYYY-MM-DD`), flight identifiers (`flight_XX`), and z
 <svg viewBox="0 0 760 400" role="img" aria-label="Verified ingest data flow. An SD card DCIM directory feeds a compute SHA-256 at source step, then an rsync checksum copy into the project root, then a verify-manifest decision. On PASS the data lands in the canonical tree with raw_imagery, telemetry, calibration, and metadata directories; on FAIL it is quarantined for reflight and never queued for OpenDroneMap. A forbidden-destinations note marks cloud-sync and Git-tracked directories as invalid write targets; the destination must be local NVMe or SSD." xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:760px;display:block;margin:1.5rem auto;">
   <title>Verified ingest flow for raw UAV datasets</title>
   <desc>Left to right across the top: the SD card DCIM directory is hashed with SHA-256 at the source, then rsync copies it with checksum into the project root. The copy drops into a verify-manifest decision diamond that re-hashes every file. The PASS branch routes right and down into the canonical tree, a box listing raw_imagery, telemetry, calibration, and metadata directories. The FAIL branch routes left and down into a quarantine-and-reflight box, where the dataset is never queued for OpenDroneMap. A dashed forbidden-destinations annotation marks cloud-sync clients and Git-tracked directories as invalid copy targets, requiring local NVMe or SSD storage.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="760" height="400" fill="var(--surface)"/>
   <defs>
     <marker id="uavflow" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto">
       <path d="M0,0 L0,6 L8,3 z" fill="currentColor"/>
@@ -104,6 +105,38 @@ Names use ISO 8601 dates (`YYYY-MM-DD`), flight identifiers (`flight_XX`), and z
     <text x="300" y="189" text-anchor="middle">FAIL</text>
   </g>
 </svg>
+
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="ar-t ar-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="ar-t">Three tiers of a raw UAV archive and what each guarantees</title>
+  <desc id="ar-d">Three stacked tiers. The immutable tier holds the card image exactly as captured, checksummed and never written to again; it is the only copy that can settle a dispute about what the sensor recorded. The working tier holds a derived, normalised copy that processing reads and may rewrite freely. The products tier holds outputs, which are reproducible from the working tier plus a manifest and therefore expendable. Arrows run downward only, with a note that any arrow pointing back upward is the defect this layout exists to prevent.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <defs>
+    <marker id="ar-a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
+  </defs>
+  <rect x="90" y="36" width="480" height="86" rx="10" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.8"/>
+  <text x="330" y="66" text-anchor="middle" font-size="14" font-weight="700" fill="var(--text)">Immutable — the card image</text>
+  <text x="330" y="88" text-anchor="middle" font-size="11.5" fill="var(--text)">byte-for-byte copy · SHA-256 per file · write-once</text>
+  <text x="330" y="108" text-anchor="middle" font-size="11.5" fill="var(--text)">the only evidence of what the sensor actually recorded</text>
+  <text x="600" y="82" text-anchor="start" font-size="11.5" font-weight="650" fill="var(--primary-700)">never rewritten</text>
+  <line x1="330" y1="122" x2="330" y2="146" stroke="currentColor" stroke-width="1.6" marker-end="url(#ar-a)"/>
+  <rect x="90" y="150" width="480" height="86" rx="10" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="330" y="180" text-anchor="middle" font-size="14" font-weight="700" fill="var(--text)">Working — normalised for processing</text>
+  <text x="330" y="202" text-anchor="middle" font-size="11.5" fill="var(--text)">renamed · re-tagged · converted · quarantine applied</text>
+  <text x="330" y="222" text-anchor="middle" font-size="11.5" fill="var(--text)">may be deleted and rebuilt from the tier above</text>
+  <text x="600" y="196" text-anchor="start" font-size="11.5" font-weight="650" fill="var(--text-soft)">freely rewritable</text>
+  <line x1="330" y1="236" x2="330" y2="260" stroke="currentColor" stroke-width="1.6" marker-end="url(#ar-a)"/>
+  <rect x="90" y="264" width="480" height="80" rx="10" fill="var(--surface)" stroke="var(--accent-green)" stroke-width="1.6"/>
+  <text x="330" y="294" text-anchor="middle" font-size="14" font-weight="700" fill="var(--text)">Products — orthomosaic, DSM, cloud</text>
+  <text x="330" y="316" text-anchor="middle" font-size="11.5" fill="var(--text)">reproducible from working tier + run manifest</text>
+  <text x="330" y="336" text-anchor="middle" font-size="11.5" fill="var(--text)">expendable by design</text>
+  <text x="600" y="304" text-anchor="start" font-size="11.5" font-weight="650" fill="var(--accent-green)">regenerable</text>
+  <text x="700" y="238" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--accent-red)">No arrow points up.</text>
+  <text x="700" y="260" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">A pipeline that edits</text>
+  <text x="700" y="278" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">EXIF in place has none</text>
+  <text x="700" y="296" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">of these guarantees.</text>
+</svg>
+
+*Figure 2 — The tiering is a claim about reversibility, not about disks. Anything that can be regenerated is allowed to be destroyed; the one tier that cannot be regenerated is the one nothing is ever permitted to write to.*
 
 ## Minimal reproducible solution: a verified ingest
 
@@ -167,6 +200,44 @@ Storage ingest meets messier inputs than a clean SD card. Handle each explicitly
 | Sidecar `.XMP`/`.DNG` without a JPEG twin | Orphaned metadata or skipped raw frames | Treat raw extensions as imagery; copy sidecars alongside their stem, never standalone |
 | Re-running ingest after a partial copy | Duplicate or half-written frames | `mkdir(exist_ok=True)` + manifest replay makes ingest idempotent; re-verify before processing |
 | Bit flip during transfer | Garbage tile injects phantom tie-points | Source-side SHA-256 + destination verification rejects the dataset before reconstruction |
+
+<svg viewBox="0 0 840 340" role="img" aria-labelledby="cs-t2 cs-d2" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="cs-t2">Where a copy can go wrong between card and archive</title>
+  <desc id="cs-d2">A left-to-right chain from the memory card through a card reader, a filesystem copy, and a network transfer into the archive. Below each hop is the failure it can introduce: a card with developing bad blocks returns truncated files, a copy interrupted mid-write leaves a short file with a plausible name, and a network transfer can silently truncate on a dropped connection. A checksum computed at the card and re-verified after the archive write spans the whole chain, drawn as a bracket beneath it, and is the only check that covers all three hops at once.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="840" height="340" fill="var(--surface)"/>
+  <defs>
+    <marker id="cs-a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
+  </defs>
+  <g>
+    <rect x="40" y="60" width="160" height="60" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+    <text x="120" y="96" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">memory card</text>
+    <rect x="240" y="60" width="160" height="60" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+    <text x="320" y="96" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">reader + copy</text>
+    <rect x="440" y="60" width="160" height="60" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+    <text x="520" y="96" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">network transfer</text>
+    <rect x="640" y="60" width="160" height="60" rx="9" fill="var(--primary-050)" stroke="var(--primary)" stroke-width="1.6"/>
+    <text x="720" y="96" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">archive</text>
+  </g>
+  <g stroke="currentColor" stroke-width="1.6" marker-end="url(#cs-a)">
+    <line x1="204" y1="90" x2="234" y2="90"/>
+    <line x1="404" y1="90" x2="434" y2="90"/>
+    <line x1="604" y1="90" x2="634" y2="90"/>
+  </g>
+  <g font-size="11.5" fill="var(--accent-red)" font-weight="650">
+    <text x="120" y="152" text-anchor="middle">bad blocks →</text>
+    <text x="120" y="170" text-anchor="middle">truncated JPEG</text>
+    <text x="320" y="152" text-anchor="middle">interrupted write →</text>
+    <text x="320" y="170" text-anchor="middle">short file, right name</text>
+    <text x="520" y="152" text-anchor="middle">dropped connection →</text>
+    <text x="520" y="170" text-anchor="middle">silent truncation</text>
+  </g>
+  <path d="M120,206 V232 H720 V206" fill="none" stroke="var(--accent-green)" stroke-width="2"/>
+  <text x="420" y="256" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-green)">SHA-256 taken at the card, re-verified after the archive write</text>
+  <text x="420" y="282" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">File size and file count catch none of these three: all of them leave a plausible file behind.</text>
+  <text x="420" y="308" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">The digest is the only check that spans every hop, and it costs one read of data you are already reading.</text>
+</svg>
+
+*Figure 3 — Three different hops, three different truncations, one check that covers all of them. Comparing file counts between card and archive is the reassurance that misses every case here.*
 
 ## Verify the copy before anything reads it
 

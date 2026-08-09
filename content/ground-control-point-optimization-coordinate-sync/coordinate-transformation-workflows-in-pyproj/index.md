@@ -33,6 +33,7 @@ The transformer stage is a four-step directed flow. CRS definitions are validate
 <svg viewBox="0 0 940 408" role="img" aria-labelledby="pp-flow-title pp-flow-desc" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:auto;max-width:860px;margin:0 auto;font-family:inherit">
   <title id="pp-flow-title">Four-step PyProj coordinate-transformation pipeline with a survey-tolerance gate</title>
   <desc id="pp-flow-desc">A left-to-right data-flow diagram. Step one validates source and target CRS with from_user_input. Step two builds a single reusable Transformer with always_xy true and accuracy 0.0. Step three streams the coordinate file as bounded chunks from a generator tuned by chunk_size 5000 and max_workers cpu_count minus 2. Step four transforms each chunk and isolates per-row errors, rejecting non-finite results from points outside the operation's area of use. The transformed rows flow into a decision gate that asks whether each coordinate is within the project envelope and within h_tolerance and v_tolerance. Failing rows divert on a dashed gold branch to QA quarantine of flagged rows. Passing rows continue on a green branch to export as a CRS-tagged CSV, GeoJSON, or LAS file that feeds the solver.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="940" height="408" fill="var(--surface)"/>
   <defs>
     <marker id="pp-head" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
     <marker id="pp-head-g" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="var(--accent-green)"/></marker>
@@ -149,6 +150,32 @@ def chunked_csv_reader(filepath: str, chunk_size: int = 5000) -> Iterator[list[d
 
 For very large blocks you can parallelise the per-chunk work with `concurrent.futures.ProcessPoolExecutor`, but cap the worker count at `os.cpu_count() - 2` to reserve threads for any photogrammetry engine — OpenDroneMap or Agisoft Metashape — that is running concurrently. Note that a `Transformer` is picklable in recent PyProj, but if you hit a pickling error on an older build, pass the CRS strings into each worker and rebuild the transformer once per process instead of passing the object across the boundary.
 
+<svg viewBox="0 0 860 360" role="img" aria-labelledby="pl-t pl-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="pl-t">Building the transformer once and reusing it</title>
+  <desc id="pl-d">A comparison of two loops transforming a million coordinates. In the first, Transformer.from_crs is called inside the loop, so PROJ resolves the coordinate operation, opens grid files and builds a pipeline for every single point, dominating the run time. In the second, the transformer is constructed once outside the loop and arrays are passed to it in chunks, so the operation is resolved once and the per-point cost is arithmetic. A bar comparison shows roughly three orders of magnitude between them, and a note adds that the second form is also the only one that guarantees every point used the same operation.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="360" fill="var(--surface)"/>
+  <rect x="50" y="56" width="360" height="150" rx="10" fill="var(--surface)" stroke="var(--accent-red)" stroke-width="1.7"/>
+  <text x="230" y="86" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-red)">constructed inside the loop</text>
+  <text x="230" y="114" text-anchor="middle" font-size="11.5" fill="var(--text)">operation resolved per point</text>
+  <text x="230" y="136" text-anchor="middle" font-size="11.5" fill="var(--text)">grid files opened per point</text>
+  <text x="230" y="158" text-anchor="middle" font-size="11.5" fill="var(--text)">scalar calls, no vectorisation</text>
+  <text x="230" y="186" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-red)">and the operation may differ between points</text>
+  <rect x="450" y="56" width="360" height="150" rx="10" fill="var(--primary-050)" stroke="var(--accent-green)" stroke-width="1.7"/>
+  <text x="630" y="86" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-green)">constructed once, arrays in</text>
+  <text x="630" y="114" text-anchor="middle" font-size="11.5" fill="var(--text)">operation resolved once</text>
+  <text x="630" y="136" text-anchor="middle" font-size="11.5" fill="var(--text)">grids opened once and cached</text>
+  <text x="630" y="158" text-anchor="middle" font-size="11.5" fill="var(--text)">NumPy arrays transformed in bulk</text>
+  <text x="630" y="186" text-anchor="middle" font-size="11.5" font-weight="650" fill="var(--accent-green)">every point provably used the same operation</text>
+  <text x="430" y="238" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text)">one million coordinates</text>
+  <rect x="130" y="256" width="560" height="24" rx="4" fill="var(--accent-red)"/>
+  <text x="700" y="274" text-anchor="start" font-size="11.5" font-weight="650" fill="var(--text)">≈ 300 s</text>
+  <rect x="130" y="290" width="26" height="24" rx="4" fill="var(--accent-green)"/>
+  <text x="166" y="308" text-anchor="start" font-size="11.5" font-weight="650" fill="var(--text)">≈ 0.4 s</text>
+  <text x="430" y="344" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">The correctness argument matters more than the speed one: a per-point construction can silently pick different operations for different points.</text>
+</svg>
+
+*Figure 2 — Reusing the transformer is usually presented as an optimisation. It is also the only form that guarantees a whole dataset was transformed by one coordinate operation.*
+
 ## Step 3: Transform each chunk with isolated row-level error handling
 
 Survey-grade pipelines cannot tolerate one malformed row aborting an entire batch, nor silent `NaN` propagation into the solver. The transform step applies the shared transformer to a chunk and isolates failures per record: a row with a non-numeric coordinate is flagged and carried forward with a status, not dropped silently and not allowed to crash the run. PyProj returns `inf` for points outside an operation's area of use rather than raising, so the explicit finiteness check below is what actually catches an out-of-area fix.
@@ -185,6 +212,38 @@ def transform_chunk(
 ```
 
 When this chunked architecture is paired with [automating GCP detection with Python](https://www.dronephotogrammetry.org/ground-control-point-optimization-coordinate-sync/automating-gcp-detection-with-python/), every detected marker is validated against the target projection before it ever enters the adjustment engine.
+
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="err3-t err3-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="err3-t">Row-level error containment in a bulk transform</title>
+  <desc id="err3-d">A chunk of coordinates entering a transform. Most rows convert cleanly. Two rows fail: one falls outside the target CRS area of use and comes back as infinity, and one carries a null height. Two designs are contrasted. The fragile design lets an exception abort the chunk, losing the good rows with the bad. The contained design converts per-row failures into flagged records that continue to the quarantine table, so the run completes with a precise list of what could not be converted and why. A note observes that PROJ signals out-of-domain results as infinity rather than as an exception, so the check must be explicit.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <defs>
+    <marker id="e3-a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
+  </defs>
+  <rect x="40" y="120" width="150" height="90" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="115" y="152" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">chunk of 50 000</text>
+  <text x="115" y="174" text-anchor="middle" font-size="11.5" fill="var(--text)">2 problem rows</text>
+  <text x="115" y="194" text-anchor="middle" font-size="11" fill="var(--muted)">49 998 fine</text>
+  <line x1="194" y1="150" x2="240" y2="106" stroke="currentColor" stroke-width="1.6" marker-end="url(#e3-a)"/>
+  <line x1="194" y1="182" x2="240" y2="248" stroke="currentColor" stroke-width="1.6" marker-end="url(#e3-a)"/>
+  <rect x="244" y="60" width="300" height="92" rx="9" fill="var(--surface)" stroke="var(--accent-red)" stroke-width="1.7"/>
+  <text x="394" y="90" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-red)">fragile: exception aborts the chunk</text>
+  <text x="394" y="114" text-anchor="middle" font-size="11.5" fill="var(--text)">49 998 good rows discarded with the 2</text>
+  <text x="394" y="136" text-anchor="middle" font-size="11.5" fill="var(--text)">and the job restarts from the top</text>
+  <rect x="244" y="216" width="300" height="112" rx="9" fill="var(--primary-050)" stroke="var(--accent-green)" stroke-width="1.7"/>
+  <text x="394" y="246" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-green)">contained: per-row flags</text>
+  <text x="394" y="270" text-anchor="middle" font-size="11.5" fill="var(--text)">good rows continue</text>
+  <text x="394" y="292" text-anchor="middle" font-size="11.5" fill="var(--text)">bad rows carry a reason to quarantine</text>
+  <text x="394" y="314" text-anchor="middle" font-size="11.5" fill="var(--text)">the run finishes with a precise list</text>
+  <line x1="548" y1="272" x2="594" y2="272" stroke="currentColor" stroke-width="1.6" marker-end="url(#e3-a)"/>
+  <rect x="598" y="216" width="220" height="112" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="708" y="246" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">quarantine table</text>
+  <text x="708" y="270" text-anchor="middle" font-size="11.5" fill="var(--text)">row id · reason · raw values</text>
+  <text x="708" y="292" text-anchor="middle" font-size="11.5" fill="var(--text)">reviewed, not silently dropped</text>
+  <text x="430" y="364" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">PROJ signals an out-of-domain result as infinity rather than raising, so the check for non-finite output has to be written explicitly.</text>
+</svg>
+
+*Figure 3 — A bulk transform meets bad rows on every real dataset. The design decision is whether one of them costs you the other fifty thousand.*
 
 ## Step 4: Gate transformed records against survey tolerances
 

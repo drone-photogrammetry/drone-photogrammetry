@@ -1,7 +1,7 @@
 {
   "name": "dronephotogrammetry-org",
   "version": "1.0.0",
-  "description": "Python for Drone Photogrammetry & Orthomosaic Pipelines — static site built with Eleventy.",
+  "description": "Python for Drone Photogrammetry & Orthomosaic Pipelines \u2014 static site built with Eleventy.",
   "type": "commonjs",
   "private": true,
   "scripts": {
@@ -26,7 +26,6 @@
     "wrangler": "^4.95.0"
   },
   "dependencies": {
-    "katex": "^0.16.47",
-    "mermaid": "^11.15.0"
+    "katex": "^0.16.47"
   }
 }

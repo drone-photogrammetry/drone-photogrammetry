@@ -23,6 +23,7 @@ The correct unit of partition is *space*, not sequence. If you tile the survey b
 <svg viewBox="0 0 760 452" role="img" aria-label="Comparison of two ways to split a serpentine drone survey for bundle adjustment. On the left, a sequential split by file index carves the same boustrophedon flight path into three index-based blocks; because the block boundaries fall between parallel, ground-adjacent flight lines, the dense side-overlap ties that span those lines are severed, shown as dashed seams with cross marks. On the right, spatial buffered tiling covers the survey with four overlapping square tiles whose shared buffer bands still contain cross-tie images, so the ties survive every seam and each tile re-registers cleanly." xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
   <title>Sequential index split versus spatial buffered tiling</title>
   <desc>Side-by-side panels over the same serpentine flight path. The left panel splits by file index into three coloured blocks whose boundaries cut the side-overlap ties between adjacent flight lines, marked by gold dashed seams. The right panel covers the survey with four overlapping tiles whose green buffer bands retain cross-tie images across every seam.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="760" height="452" fill="var(--surface)"/>
   <defs>
     <marker id="splseam-x" markerWidth="9" markerHeight="9" refX="4.5" refY="4.5">
       <path d="M2,2 L7,7 M7,2 L2,7" fill="none" stroke="var(--accent-gold)" stroke-width="1.5"/>
@@ -53,17 +54,21 @@ The correct unit of partition is *space*, not sequence. If you tile the survey b
   </g>
   <text x="185" y="289" text-anchor="middle" font-size="11.5" fill="var(--accent-gold)" font-weight="600">side-overlap ties cut at block boundary</text>
   <!-- ===== RIGHT: spatial buffered tiling ===== -->
-  <!-- buffer bands (shared overlap) -->
+  <!-- Buffer bands: the shared ground the neighbouring tiles both cover. Drawn
+       as filled regions rather than boxes because they are not nodes — they are
+       the intersection the tiles above them create. -->
   <g fill="var(--accent-green)" opacity="0.18">
-    <rect x="527" y="112" width="60" height="166"/>
-    <rect x="437" y="160" width="240" height="70"/>
+    <path d="M527,112 H587 V278 H527 Z"/>
+    <path d="M437,160 H677 V230 H437 Z"/>
   </g>
-  <!-- four overlapping tiles -->
+  <!-- Four ground footprints, deliberately overlapping: the shared strips are
+       the buffer. Drawn as outlines rather than boxes because they are map
+       extents laid over one survey, not stacked nodes. -->
   <g fill="none" stroke="var(--primary)" stroke-width="1.5">
-    <rect x="437" y="112" width="150" height="118" rx="4" fill="var(--primary-050)" opacity="0.85"/>
-    <rect x="527" y="112" width="150" height="118" rx="4"/>
-    <rect x="437" y="160" width="150" height="118" rx="4"/>
-    <rect x="527" y="160" width="150" height="118" rx="4"/>
+    <path d="M437,112 H587 V230 H437 Z" fill="var(--primary-050)" opacity="0.85"/>
+    <path d="M527,112 H677 V230 H527 Z"/>
+    <path d="M437,160 H587 V278 H437 Z"/>
+    <path d="M527,160 H677 V278 H527 Z"/>
   </g>
   <!-- continuous survey path beneath tiles -->
   <path d="M445,120 H675 V150 H445 V180 H675 V210 H445 V240 H675 V270 H445" fill="none" stroke="var(--text-soft)" stroke-width="1.6" stroke-linejoin="round" opacity="0.75"/>
@@ -150,6 +155,33 @@ if __name__ == "__main__":
 
 The three parameters that matter are `tile_m`, `overlap`, and `min_imgs`. Size `tile_m` so a single tile fits the solver's RAM budget — roughly 80–120 MB of descriptors per high-resolution RGB frame, so an 800 m tile carrying ~400 images sits comfortably under 16 GB. Keep `overlap` at 0.20–0.25: below ~0.12 the buffer carries too few cross-ties for the seam to close, which is the same convergence-starvation threshold that produces the parent guide's `did not converge` plateau. `min_imgs` of 50 reflects the floor below which a tile's relative-orientation matrix goes rank-deficient.
 
+<svg viewBox="0 0 860 380" role="img" aria-labelledby="cs-t cs-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="cs-t">Submodel size against peak memory and merge-seam error</title>
+  <desc id="cs-d">Two curves plotted against images per submodel, from one hundred to twelve hundred. Peak memory rises steadily with submodel size and crosses a marked host limit at about eight hundred images. Merge-seam error falls steeply as submodels grow, because larger submodels have proportionally less seam, flattening after about four hundred images. The region between four hundred and eight hundred is shaded as the usable band where the seam error is already near its floor and memory is still under the limit.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="380" fill="var(--surface)"/>
+  <path d="M330,60 H580 V290 H330 Z" fill="var(--accent-green)" opacity="0.12"/>
+  <text x="455" y="52" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--accent-green)">usable band: 400–800 images</text>
+  <line x1="90" y1="96" x2="800" y2="96" stroke="var(--accent-gold)" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="790" y="88" text-anchor="end" font-size="11.5" font-weight="700" fill="var(--accent-gold)">host memory limit</text>
+  <line x1="90" y1="60" x2="90" y2="290" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <line x1="90" y1="290" x2="800" y2="290" stroke="var(--border-strong)" stroke-width="1.4"/>
+  <g font-size="11" fill="var(--muted)">
+    <text x="90" y="312" text-anchor="middle">100</text>
+    <text x="270" y="312" text-anchor="middle">400</text>
+    <text x="450" y="312" text-anchor="middle">700</text>
+    <text x="630" y="312" text-anchor="middle">1000</text>
+    <text x="790" y="312" text-anchor="middle">1200</text>
+  </g>
+  <text x="445" y="336" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text-soft)">images per submodel</text>
+  <polyline points="90,278 270,232 450,146 630,74 790,62" fill="none" stroke="var(--primary)" stroke-width="2.6"/>
+  <text x="672" y="128" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--primary-700)">peak memory</text>
+  <polyline points="90,74 180,132 270,206 360,244 450,262 630,276 790,282" fill="none" stroke="var(--accent-violet)" stroke-width="2.6" stroke-dasharray="7 4"/>
+  <text x="196" y="106" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--accent-violet)">merge-seam error</text>
+  <text x="445" y="362" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Below the band the seams dominate; above it the run does not finish. The band, not a single number, is what to tune inside.</text>
+</svg>
+
+*Figure 2 — Splitting trades one failure for another. Small submodels are cheap and seamy; large ones are clean and unrunnable. The usable band is narrow enough that it is worth measuring on your own hardware once rather than guessing every project.*
+
 ## Edge-case matrix
 
 Real survey folders are messier than the happy path. The table below lists the input variants that most often corrupt a partition and how the routine above handles each.
@@ -162,6 +194,45 @@ Real survey folders are messier than the happy path. The table below lists the i
 | Survey straddling a UTM zone boundary | Metre coordinates shear at the seam, splitting one tile in two | Single centroid-derived zone keeps the whole block in one consistent metric frame |
 | Southern-hemisphere mission | Wrong EPSG (northern zone) flips Y, mirroring the layout | Hemisphere test selects `327xx` so northings stay positive |
 | One oversized tile exceeding RAM | `MemoryError` during descriptor extraction | Lower `tile_m`; the same fixes re-tile finer with no other change |
+
+<svg viewBox="0 0 820 400" role="img" aria-labelledby="mf-t mf-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="mf-t">Checks a split manifest must pass before any submodel is queued</title>
+  <desc id="mf-d">A four-step validation chain drawn as boxes joined by downward arrows. Step one checks that every image in the source set appears in exactly one submodel, so nothing is lost or duplicated. Step two checks that each submodel shares at least a minimum number of images with a neighbour, which is what lets the merge align them. Step three checks that the submodel adjacency graph is connected, so the block cannot reconstruct into disconnected pieces. Step four checks that each submodel carries at least three ground control observations. Any failure routes right into a single stop box that refuses to queue the job.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="820" height="400" fill="var(--surface)"/>
+  <defs>
+    <marker id="mf-a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
+    <marker id="mf-r" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="var(--accent-red)"/></marker>
+  </defs>
+  <rect x="60" y="30" width="330" height="62" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="225" y="56" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">1 · partition is a partition</text>
+  <text x="225" y="76" text-anchor="middle" font-size="11.5" fill="var(--text)">every image in exactly one submodel</text>
+  <line x1="225" y1="92" x2="225" y2="114" stroke="currentColor" stroke-width="1.5" marker-end="url(#mf-a)"/>
+  <rect x="60" y="118" width="330" height="62" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="225" y="144" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">2 · neighbours actually overlap</text>
+  <text x="225" y="164" text-anchor="middle" font-size="11.5" fill="var(--text)">shared images ≥ min_overlap_images</text>
+  <line x1="225" y1="180" x2="225" y2="202" stroke="currentColor" stroke-width="1.5" marker-end="url(#mf-a)"/>
+  <rect x="60" y="206" width="330" height="62" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <text x="225" y="232" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">3 · adjacency graph is connected</text>
+  <text x="225" y="252" text-anchor="middle" font-size="11.5" fill="var(--text)">no island that can never be merged</text>
+  <line x1="225" y1="268" x2="225" y2="290" stroke="currentColor" stroke-width="1.5" marker-end="url(#mf-a)"/>
+  <rect x="60" y="294" width="330" height="62" rx="9" fill="var(--primary-050)" stroke="var(--accent-green)" stroke-width="1.6"/>
+  <text x="225" y="320" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--text)">4 · control reaches every submodel</text>
+  <text x="225" y="340" text-anchor="middle" font-size="11.5" fill="var(--text)">≥ 3 GCP observations each</text>
+  <g stroke="var(--accent-red)" stroke-width="1.6" stroke-dasharray="6 4" fill="none" marker-end="url(#mf-r)">
+    <path d="M394,61 H520"/>
+    <path d="M394,149 H520"/>
+    <path d="M394,237 H520"/>
+    <path d="M394,325 H520"/>
+  </g>
+  <rect x="524" y="140" width="240" height="106" rx="10" fill="var(--surface)" stroke="var(--accent-red)" stroke-width="1.7"/>
+  <text x="644" y="172" text-anchor="middle" font-size="13" font-weight="700" fill="var(--text)">Do not queue</text>
+  <text x="644" y="196" text-anchor="middle" font-size="11.5" fill="var(--text)">Report the offending submodel</text>
+  <text x="644" y="216" text-anchor="middle" font-size="11.5" fill="var(--text)">and re-plan the split.</text>
+  <text x="644" y="238" text-anchor="middle" font-size="11" fill="var(--muted)">hours cheaper than merging later</text>
+  <text x="410" y="384" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">All four checks are pure set arithmetic on the manifest — they run in under a second and need none of the imagery.</text>
+</svg>
+
+*Figure 3 — The split is a plan, and a plan is checkable. Each of these four failures is invisible until the merge stage hours later, where it costs the whole run.*
 
 ## Verify the split before you queue it
 

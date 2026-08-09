@@ -1,3 +1,13 @@
+---
+title: "Core Photogrammetry Fundamentals for Python Pipelines"
+description: "The deterministic backbone of a UAV mapping pipeline in Python: schema-enforced ingestion, flight-geometry validation, explicit CRS and vertical-datum handling, and resource-aware orchestration of OpenDroneMap."
+slug: core-photogrammetry-fundamentals-for-python-pipelines
+type: overview
+breadcrumb: "Fundamentals"
+datePublished: 2026-05-18
+dateModified: 2026-08-09
+---
+
 # Core Photogrammetry Fundamentals for Python Pipelines
 
 Production-grade UAV mapping requires treating photogrammetry as a deterministic software engineering discipline rather than a black-box operation. Engineering reliable orthomosaic and 3D reconstruction workflows demands strict data schemas, explicit geospatial alignment, and automated resource controls. When surveying teams and GIS developers implement core photogrammetry fundamentals in Python, they eliminate silent georeferencing shifts, prevent out-of-memory failures during dense matching, and establish reproducible directed acyclic graphs (DAGs) that scale from single-mission surveys to enterprise fleet operations. This guide walks the full reconstruction pipeline stage by stage — ingestion, geometric validation, spatial reference enforcement, and orchestration — and links each stage to the in-depth implementation page that covers it.
@@ -7,6 +17,7 @@ Python is the correct automation layer for this work because the entire geospati
 <svg viewBox="0 0 760 540" role="img" aria-label="The core photogrammetry pipeline as a directed acyclic graph: UAV imagery and RTK/IMU logs flow into deterministic ingestion, then a flight-geometry validation gate routes failures to a re-flight queue and passes onward through CRS and vertical-datum enforcement, resource-aware orchestration, and finally orthomosaic, DSM, and point-cloud outputs." xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
   <title>Deterministic photogrammetry pipeline DAG</title>
   <desc>A top-down flowchart. Each stage validates its inputs before the next begins: ingestion, a flight-geometry decision gate that branches to a re-flight queue on failure, CRS and vertical-datum enforcement, resource-aware orchestration, and the final reconstruction products.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="760" height="540" fill="var(--surface)"/>
   <defs>
     <marker id="dpf1-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto-start-reverse">
       <path d="M1.5,1.5 L8.5,5 L1.5,8.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
@@ -195,6 +206,62 @@ def enforce_crs_consistency(
 transformer = enforce_crs_consistency("EPSG:4326", "EPSG:25832", vertical_datum="EPSG:5709")
 ```
 
+The vertical half of that contract is the one that costs money when it is wrong. A GNSS receiver reports **ellipsoidal** height — the distance from the WGS84 reference ellipsoid, a smooth mathematical figure that no water ever finds. Surveys are delivered in **orthometric** height, measured from the geoid, the equipotential surface that mean sea level approximates. The gap between them is the geoid undulation, and it is not a rounding error: it runs from roughly −105 m south of India to +85 m near Iceland, and varies by several metres across a single large corridor project.
+
+<svg viewBox="40 132 740 260" role="img" aria-labelledby="geoid-title geoid-desc" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="geoid-title">Ellipsoidal height, orthometric height, and the geoid undulation between them</title>
+  <desc id="geoid-desc">A vertical cross-section through three stacked surfaces. At the top, a jagged terrain profile. Below it, a gently undulating geoid surface representing mean sea level. Below that, a straight dashed line representing the WGS84 reference ellipsoid. At one survey station, three measured spans are drawn side by side: h from the ellipsoid up to the terrain (the height a GNSS receiver reports), H from the geoid up to the terrain (the height a survey delivers), and N from the ellipsoid up to the geoid (the geoid undulation). A legend states the relationship h equals H plus N, and notes that substituting one for the other shifts every elevation in the deliverable by N.</desc>
+  <rect class="svg-canvas" x="40" y="132" width="740" height="260" fill="var(--surface)"/>
+  <!-- terrain -->
+  <polyline points="60,196 110,176 160,206 210,168 260,188 310,160 330,178 360,166 410,150 460,186 510,164 560,192 610,172 640,180" fill="none" stroke="var(--accent-green)" stroke-width="2.4" stroke-linejoin="round"/>
+  <text x="652" y="184" text-anchor="start" font-size="12.5" font-weight="650" fill="var(--accent-green)">terrain</text>
+  <!-- geoid -->
+  <polyline points="60,274 120,262 180,280 240,268 300,258 330,262 380,270 440,260 500,274 560,264 640,272" fill="none" stroke="var(--primary)" stroke-width="2.4" stroke-linejoin="round"/>
+  <text x="652" y="268" text-anchor="start" font-size="12.5" font-weight="650" fill="var(--primary-700)">geoid</text>
+  <text x="652" y="284" text-anchor="start" font-size="11" fill="var(--muted)">≈ mean sea level</text>
+  <!-- ellipsoid -->
+  <line x1="60" y1="314" x2="640" y2="314" stroke="var(--accent-gold)" stroke-width="2.2" stroke-dasharray="7 5"/>
+  <text x="652" y="318" text-anchor="start" font-size="12.5" font-weight="650" fill="var(--accent-gold)">ellipsoid</text>
+  <text x="652" y="334" text-anchor="start" font-size="11" fill="var(--muted)">WGS84 figure</text>
+  <!-- station + leaders -->
+  <circle cx="330" cy="178" r="4" fill="var(--accent-green)"/>
+  <line x1="330" y1="178" x2="330" y2="314" stroke="var(--text-soft)" stroke-width="1" stroke-dasharray="2 4" opacity="0.8"/>
+  <g stroke="var(--text-soft)" stroke-width="1" stroke-dasharray="2 4" opacity="0.7">
+    <line x1="330" y1="178" x2="424" y2="178"/>
+    <line x1="330" y1="262" x2="424" y2="262"/>
+    <line x1="330" y1="314" x2="424" y2="314"/>
+  </g>
+  <!-- measured spans -->
+  <g stroke-width="2" fill="none">
+    <line x1="352" y1="178" x2="352" y2="314" stroke="var(--accent-violet)"/>
+    <line x1="345" y1="178" x2="359" y2="178" stroke="var(--accent-violet)"/>
+    <line x1="345" y1="314" x2="359" y2="314" stroke="var(--accent-violet)"/>
+    <line x1="384" y1="178" x2="384" y2="262" stroke="var(--accent-green)"/>
+    <line x1="377" y1="178" x2="391" y2="178" stroke="var(--accent-green)"/>
+    <line x1="377" y1="262" x2="391" y2="262" stroke="var(--accent-green)"/>
+    <line x1="416" y1="262" x2="416" y2="314" stroke="var(--accent-gold)"/>
+    <line x1="409" y1="262" x2="423" y2="262" stroke="var(--accent-gold)"/>
+    <line x1="409" y1="314" x2="423" y2="314" stroke="var(--accent-gold)"/>
+  </g>
+  <text x="346" y="250" text-anchor="end" font-size="13" font-weight="700" fill="var(--accent-violet)">h</text>
+  <text x="378" y="226" text-anchor="end" font-size="13" font-weight="700" fill="var(--accent-green)">H</text>
+  <text x="410" y="294" text-anchor="end" font-size="13" font-weight="700" fill="var(--accent-gold)">N</text>
+  <!-- legend -->
+  <g font-size="12" fill="var(--text)">
+    <text x="60" y="356" text-anchor="start" font-weight="700" fill="var(--accent-violet)">h</text>
+    <text x="76" y="356" text-anchor="start">ellipsoidal height — what the GNSS receiver reports</text>
+    <text x="60" y="376" text-anchor="start" font-weight="700" fill="var(--accent-green)">H</text>
+    <text x="76" y="376" text-anchor="start">orthometric height — what the survey contract asks for</text>
+    <text x="440" y="356" text-anchor="start" font-weight="700" fill="var(--accent-gold)">N</text>
+    <text x="456" y="356" text-anchor="start">geoid undulation, so that h = H + N</text>
+    <text x="440" y="376" text-anchor="start" fill="var(--text-soft)">Swap one for the other and every elevation moves by N.</text>
+  </g>
+</svg>
+
+*Figure 2 — The three surfaces a UAV elevation lives between. A pipeline that never declares which one it is measuring from produces a DSM that looks perfect and sits tens of metres off vertically.*
+
+Because the offset is a near-constant across a small survey, it survives every plausibility check an operator makes: contours look right, the hillshade looks right, relative volumes between two epochs are even correct. Only an absolute check against a levelled benchmark exposes it. That is why the vertical datum belongs in the manifest as an explicit EPSG code rather than as a default, and why `PROJ_NETWORK=ON` (or a pre-seeded grid directory) matters — without the geoid grid installed, PROJ will happily perform a *horizontal-only* transform and return the ellipsoidal height unchanged, with no warning.
+
 The `always_xy=True` flag deserves emphasis: PROJ honours the authority-defined axis order by default, which means EPSG:4326 is latitude-first. A transformer that silently swaps to (lat, lon) while the rest of the pipeline assumes (lon, lat) ships a dataset rotated and translated by hundreds of kilometres. Pinning the ordering once, at the boundary, removes that entire failure class. Output reprojection — writing the orthomosaic and DSM into the delivery CRS with the correct compression and tiling — is handled in the [CRS management in GDAL](https://www.dronephotogrammetry.org/core-photogrammetry-fundamentals-for-python-pipelines/managing-coordinate-reference-systems-in-gdal/) guide, which also covers how absolute accuracy from [ground control point optimization](https://www.dronephotogrammetry.org/ground-control-point-optimization-coordinate-sync/) is reconciled against the declared datum.
 
 ## Pipeline Orchestration & Resource Management
@@ -204,37 +271,38 @@ Once ingestion, validation, and spatial alignment are locked, the pipeline must 
 <svg viewBox="0 0 760 430" role="img" aria-label="Memory-tiered orchestration chart. Sparse SfM and meshing stages fit within the RAM cap. Dense matching run without splitting overruns the cap of roughly 20 gigabytes and triggers an out-of-memory kill (signal 137). The --split flag partitions dense matching into sequential submodels, each kept under the cap and merged across a 150-metre overlap." xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
   <title>Per-stage memory profile against the RAM cap</title>
   <desc>Horizontal memory bars for four reconstruction stages measured against a vertical RAM-cap line near 20 gigabytes. Dense matching without --split extends past the cap into an out-of-memory zone, while the chunked variant stays within budget.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="760" height="430" fill="var(--surface)"/>
   <!-- OOM zone + cap line -->
   <rect x="556" y="72" width="154" height="266" fill="var(--accent-gold)" opacity="0.1"/>
   <line x1="556" y1="64" x2="556" y2="350" stroke="var(--accent-gold)" stroke-width="1.6" stroke-dasharray="5 4"/>
   <text x="556" y="54" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text-soft)">RAM cap ≈ 20 GB</text>
   <text x="633" y="92" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--text)">OOM zone</text>
   <!-- Row labels -->
-  <g text-anchor="end" fill="var(--text)" font-size="13">
-    <text x="158" y="108" font-weight="600">Sparse SfM</text>
-    <text x="158" y="160" font-weight="600">Dense matching</text>
-    <text x="158" y="216" font-weight="600">Dense matching</text>
-    <text x="158" y="288" font-weight="600">Meshing</text>
+  <g fill="var(--text)" font-size="13">
+    <text x="158" y="108" text-anchor="end" font-weight="600">Sparse SfM</text>
+    <text x="158" y="160" text-anchor="end" font-weight="600">Dense matching</text>
+    <text x="158" y="216" text-anchor="end" font-weight="600">Dense matching</text>
+    <text x="158" y="288" text-anchor="end" font-weight="600">Meshing</text>
   </g>
-  <g text-anchor="end" fill="var(--muted)" font-size="11">
-    <text x="158" y="176">no --split</text>
-    <text x="158" y="232">--split 500</text>
+  <g fill="var(--muted)" font-size="11">
+    <text x="158" y="176" text-anchor="end">no --split</text>
+    <text x="158" y="232" text-anchor="end">--split 500</text>
   </g>
   <!-- Sparse SfM ~6 GB -->
   <rect x="170" y="90" width="116" height="28" rx="4" fill="var(--primary)"/>
-  <text x="228" y="108" text-anchor="middle" font-size="12" font-weight="600" fill="#ffffff">≈ 6 GB</text>
+  <text x="228" y="108" text-anchor="middle" font-size="12" font-weight="600" fill="var(--on-accent)">≈ 6 GB</text>
   <!-- Dense, no split: ~26 GB overruns cap -->
   <rect x="170" y="150" width="386" height="28" rx="4" fill="var(--primary)"/>
   <rect x="556" y="150" width="116" height="28" rx="4" fill="var(--accent-gold)"/>
-  <text x="363" y="168" text-anchor="middle" font-size="12" font-weight="600" fill="#ffffff">≈ 26 GB</text>
-  <text x="614" y="168" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text)">137</text>
+  <text x="363" y="168" text-anchor="middle" font-size="12" font-weight="600" fill="var(--on-accent)">≈ 26 GB</text>
+  <text x="614" y="197" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text)">SIGKILL 137</text>
   <!-- Dense, split: ~7 GB per submodel -->
   <rect x="170" y="206" width="135" height="28" rx="4" fill="var(--accent-green)"/>
-  <text x="237" y="224" text-anchor="middle" font-size="12" font-weight="600" fill="#ffffff">≈ 7 GB</text>
+  <text x="237" y="224" text-anchor="middle" font-size="12" font-weight="600" fill="var(--on-accent)">≈ 7 GB</text>
   <text x="315" y="224" text-anchor="start" font-size="11.5" fill="var(--text)">per submodel · × N sequential · 150 m overlap</text>
   <!-- Meshing ~12 GB -->
   <rect x="170" y="274" width="232" height="28" rx="4" fill="var(--primary)"/>
-  <text x="286" y="292" text-anchor="middle" font-size="12" font-weight="600" fill="#ffffff">≈ 12 GB</text>
+  <text x="286" y="292" text-anchor="middle" font-size="12" font-weight="600" fill="var(--on-accent)">≈ 12 GB</text>
   <!-- Axis -->
   <line x1="170" y1="350" x2="710" y2="350" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
   <g text-anchor="middle" fill="var(--muted)" font-size="11">
@@ -255,7 +323,7 @@ Once ingestion, validation, and spatial alignment are locked, the pipeline must 
   </g>
 </svg>
 
-*Figure 2 — Per-stage memory profile against the RAM cap. Dense matching is the one stage that overruns a commodity memory budget; `--split` partitions it into sequential submodels that each fit under the cap and merge along the 150 m overlap buffer, while the `max_memory_gb` guard refuses to spawn before the cap is breached.*
+*Figure 3 — Per-stage memory profile against the RAM cap. Dense matching is the one stage that overruns a commodity memory budget; `--split` partitions it into sequential submodels that each fit under the cap and merge along the 150 m overlap buffer, while the `max_memory_gb` guard refuses to spawn before the cap is breached.*
 
 ```python
 import subprocess
@@ -298,6 +366,42 @@ def run_odm_chunk(
 
 The `--split` / `--split-overlap` pairing is what makes large surveys tractable on commodity hardware: ODM partitions the reconstruction into submodels, processes each within the memory envelope, and merges them along the overlap buffer. Setting the split overlap too low leaves visible seams in the merged orthomosaic; setting it too high reintroduces the memory pressure splitting was meant to relieve. The deeper treatment of Docker memory governance, `pyodm` job submission versus direct CLI invocation, and progress polling lives in the [OpenDroneMap setup](https://www.dronephotogrammetry.org/core-photogrammetry-fundamentals-for-python-pipelines/setting-up-opendronemap-with-python/) guide.
 
+## Reproducibility: pinning what the run actually depended on
+
+A pipeline is only deterministic if the things it silently read are recorded alongside the things it was told. Three inputs routinely change underneath a photogrammetry job without anyone editing a configuration file, and each one changes the numbers in the deliverable.
+
+The first is the **PROJ data directory**. Datum transformations are table-driven, and those tables ship separately from the library; a container rebuilt six months later can resolve the same EPSG pair through a different grid and move every coordinate by a few centimetres. Record `pyproj.datadir.get_data_dir()` and the PROJ version in the run manifest, not just the EPSG codes.
+
+The second is the **reconstruction engine's own version**. ODM's defaults have moved across releases — feature-detector choice, the default orthophoto resolution, whether a stage runs at all — so "the same command" against a `latest` tag is not the same computation. Pin an explicit image digest per project and treat an upgrade as a re-baselining event, with one previously accepted dataset re-run and compared before the new version becomes the default.
+
+The third is **thread count**. Bundle adjustment sums residuals in whatever order the threads finish, and floating-point addition is not associative, so a 16-core host and a 32-core host converge to solutions that differ in the last decimals. This is usually irrelevant and occasionally not: it is enough to flip a marginal dataset from just-passing to just-failing an accuracy gate, which then looks like a mysterious intermittent failure. Fixing the worker count for jobs that must be bit-comparable removes the mystery.
+
+```python
+import json
+import platform
+from pathlib import Path
+
+import pyproj
+import rasterio
+
+
+def build_run_manifest(project_dir: Path, odm_digest: str, workers: int) -> dict:
+    """Capture everything that could change the numbers, not just the settings."""
+    manifest = {
+        "project": project_dir.name,
+        "odm_image_digest": odm_digest,      # pin the engine, never ':latest'
+        "proj_version": pyproj.proj_version_str,
+        "proj_data_dir": pyproj.datadir.get_data_dir(),
+        "gdal_version": rasterio.__gdal_version__,
+        "python": platform.python_version(),
+        "workers": workers,                  # fixed, so summation order is stable
+    }
+    (project_dir / "run_manifest.json").write_text(json.dumps(manifest, indent=2))
+    return manifest
+```
+
+Written next to the outputs, that manifest turns "the orthomosaic moved and nobody knows why" into a two-minute diff. It is also what makes the accuracy figures from [ground control point optimization](https://www.dronephotogrammetry.org/ground-control-point-optimization-coordinate-sync/) defensible months later, when a client asks which datum realization a delivered surface was tied to.
+
 ## Parameter Reference
 
 These are the thresholds, flags, and environment variables that recur across all four stages. Treat them as a single configuration surface — most are wired through a `config.toml` or environment block rather than hard-coded — so a mission profile (urban vs. agricultural vs. corridor) can override them as a set.
@@ -326,6 +430,9 @@ Each of these failure patterns produces a Python-detectable symptom long before 
 - **Bundle adjustment divergence.** Too few tie points from low overlap or feature-poor terrain. Symptom: ODM logs report a reprojection error growing across iterations, or the sparse cloud has under ~800 points per image. Remediation: re-run [overlap validation](https://www.dronephotogrammetry.org/core-photogrammetry-fundamentals-for-python-pipelines/calculating-optimal-flight-overlap-for-python-processing/) and raise the overlap floor for the affected terrain class.
 - **Silent vertical offset.** Ellipsoidal heights treated as orthometric. Symptom: DSM elevations differ from a known benchmark by a constant offset matching the local geoid undulation. Remediation: declare `vertical_datum` explicitly and confirm the geoid grid is installed.
 - **Out-of-memory kill during dense matching.** Submodels too large for the RAM budget. Symptom: process exits with signal 137 / `MemoryError`. Remediation: lower `--split`, confirm `max_memory_gb` guard fires before spawn.
+- **A mission that reconstructs into two disconnected pieces.** A gap in coverage — a battery swap, a cloud shadow, a turn flown too tight — leaves no shared features across the seam. Symptom: the reconstruction reports more than one submodel where one was expected, and the two halves are internally consistent but misaligned with each other. Remediation: check the footprint graph for a bridge before processing rather than after, and treat a disconnected graph as a validation failure in the same class as low overlap.
+- **An orthomosaic that is sharp in the centre and smeared at the edges.** The outermost strips have overlap on one side only, so their camera poses are weakly constrained. Symptom: reprojection error rises monotonically with distance from the block centre. Remediation: fly one buffer strip beyond the area of interest and clip it away at export, rather than flying exactly to the boundary.
+- **Timestamps that disagree between camera and receiver.** The camera's clock drifts while the GNSS log is in true GPS time. Symptom: positions are internally plausible but the whole block is translated along the flight direction by roughly the drift times the ground speed. Remediation: reconcile against the receiver's event markers rather than the camera clock, and reject a batch whose median time offset exceeds one frame interval.
 
 ```python
 def detect_georeference_drift(records: list, bbox: tuple) -> list:

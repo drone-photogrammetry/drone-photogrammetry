@@ -1,3 +1,13 @@
+---
+title: "Setting Accuracy Thresholds for Survey Projects"
+description: "Codify an accuracy budget from the specification and enforce it at three gates — coordinate validation, residual analysis, and independent checkpoints — so a run cannot publish out of tolerance."
+slug: setting-accuracy-thresholds-for-survey-projects
+type: topic
+breadcrumb: "Accuracy Thresholds"
+datePublished: 2026-06-08
+dateModified: 2026-08-09
+---
+
 # Setting Accuracy Thresholds for Survey Projects
 
 A surveyor hands you a contract that says "deliverables shall meet ASPRS Class I horizontal accuracy at a 95% confidence level." A drone operator hands you 1,800 raw frames. Between those two facts sits the single most expensive decision in the whole job: what numeric tolerances does the Python pipeline enforce, and at which stage does it enforce them? Get the thresholds wrong and you discover the failure only after bundle adjustment converges to a contaminated solution — a re-flight, a re-process, and an awkward call to the client. This page shows how to turn an engineering specification into machine-checkable tolerance bands and wire them into every stage of a UAV mapping run, from flight-grid sizing through final orthomosaic export.
@@ -27,6 +37,7 @@ Treat the accuracy budget as a contract object that travels with the job, not as
 <svg viewBox="0 0 980 300" role="img" aria-labelledby="abq-title abq-desc" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:auto;max-width:880px;margin:0 auto;font-family:inherit">
   <title id="abq-title">One immutable accuracy budget feeding four pipeline gates</title>
   <desc id="abq-desc">A horizontal data-flow diagram. A single source-of-truth bar, the immutable AccuracyBudget dataclass exposing the fields gsd_m, max_residual_m and conf_level, sits at the bottom. Four acceptance gates run left to right above it, each linked down to the budget field it reads: flight planning reads gsd_m, marker validation reads max_residual_m, the bundle-adjustment gate reads max_residual_m, and export QA reads conf_level. A green PASS spine carries an accepted job from gate to gate; a gold FAIL branch off the export gate halts the run for re-flight or re-process.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="980" height="300" fill="var(--surface)"/>
   <defs>
     <marker id="abq-ah" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
     <marker id="abq-ah-g" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="var(--accent-green)"/></marker>
@@ -216,6 +227,50 @@ def validate_gcp_detection_chunked(
 
 Any detection below `correlation_threshold` — or later exhibiting high parallax variance — is routed to a quarantine queue for manual review rather than fed to the solver. Detection itself is covered end-to-end in [automating GCP detection with Python](https://www.dronephotogrammetry.org/ground-control-point-optimization-coordinate-sync/automating-gcp-detection-with-python/); this step only enforces the budget's quality floor on whatever that detector returns.
 
+<svg viewBox="20 60 830 300" role="img" aria-labelledby="gate2-t gate2-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="gate2-t">Where an accuracy gate belongs in the pipeline</title>
+  <desc id="gate2-d">A pipeline with three candidate gate positions marked. A gate placed only at the end catches everything but wastes the whole run when it fires. A gate placed after georeferencing catches datum and control faults before the expensive orthophoto and DEM generation. A gate placed at ingest catches malformed control and coordinates before any compute at all. The cost of a failure at each position is annotated in wasted machine time, showing an order-of-magnitude difference between the earliest and latest positions.</desc>
+  <rect class="svg-canvas" x="20" y="60" width="830" height="300" fill="var(--surface)"/>
+  <defs>
+    <marker id="g2-a" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="currentColor"/></marker>
+  </defs>
+  <g>
+    <rect x="40" y="120" width="150" height="56" rx="8" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+    <text x="115" y="154" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">ingest</text>
+    <rect x="230" y="120" width="150" height="56" rx="8" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+    <text x="305" y="154" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">reconstruction</text>
+    <rect x="420" y="120" width="150" height="56" rx="8" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+    <text x="495" y="154" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">georeference</text>
+    <rect x="610" y="120" width="150" height="56" rx="8" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+    <text x="685" y="154" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">ortho + DEM</text>
+  </g>
+  <g stroke="currentColor" stroke-width="1.5" marker-end="url(#g2-a)">
+    <line x1="194" y1="148" x2="226" y2="148"/>
+    <line x1="384" y1="148" x2="416" y2="148"/>
+    <line x1="574" y1="148" x2="606" y2="148"/>
+  </g>
+  <g stroke="var(--accent-green)" stroke-width="2.4">
+    <line x1="210" y1="106" x2="210" y2="190"/>
+    <line x1="592" y1="106" x2="592" y2="190"/>
+  </g>
+  <line x1="782" y1="106" x2="782" y2="190" stroke="var(--accent-gold)" stroke-width="2.4"/>
+  <text x="210" y="94" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--accent-green)">gate 1</text>
+  <text x="592" y="94" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--accent-green)">gate 2</text>
+  <text x="782" y="94" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--accent-gold)">gate 3</text>
+  <g font-size="11.5" fill="var(--text)">
+    <text x="210" y="228" text-anchor="middle" font-weight="650">control file, CRS, coverage</text>
+    <text x="210" y="250" text-anchor="middle" fill="var(--text-soft)">failure costs seconds</text>
+    <text x="592" y="228" text-anchor="middle" font-weight="650">control residuals, datum</text>
+    <text x="592" y="250" text-anchor="middle" fill="var(--text-soft)">failure costs the reconstruction</text>
+    <text x="760" y="228" text-anchor="middle" font-weight="650">independent checkpoints</text>
+    <text x="760" y="250" text-anchor="middle" fill="var(--text-soft)">failure costs the whole run</text>
+  </g>
+  <text x="430" y="312" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">All three are needed — they catch different faults — but the earliest one catches the cheapest.</text>
+  <text x="430" y="338" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">A pipeline with only gate 3 is not safer; it simply learns the same thing several hours later.</text>
+</svg>
+
+*Figure 2 — Gates are not redundant when they test different things. What changes with position is the price of the answer, and the ingest gate answers a surprising amount for almost nothing.*
+
 ## 3. Enforce CRS integrity before bundle adjustment
 
 A correct pixel is worthless if it lands in the wrong coordinate frame. Misaligned datums, swapped axis order, or an unhandled vertical offset compound across the entire block and masquerade as accuracy errors that no amount of re-flying will fix. Transform and sanity-check every coordinate before it reaches the least-squares solver. The full datum-shift and epoch mathematics live in the [coordinate transformation workflows in PyProj](https://www.dronephotogrammetry.org/ground-control-point-optimization-coordinate-sync/coordinate-transformation-workflows-in-pyproj/) guide; here the focus is the axis-order trap and batched, memory-safe processing.
@@ -301,6 +356,36 @@ def assess_accuracy(
 ```
 
 If `passes` is `False`, the orthomosaic export is halted and the report is flagged — no deliverable leaves the pipeline on a breached budget. Residuals that fail this gate are the input to the [distributing GCP errors across orthomosaics](https://www.dronephotogrammetry.org/ground-control-point-optimization-coordinate-sync/distributing-gcp-errors-across-orthomosaics/) workflow, which decides whether the error is a single bad marker or a systemic network weakness.
+
+<svg viewBox="0 0 860 360" role="img" aria-labelledby="mem3-t mem3-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="mem3-t">Reporting an accuracy result so it survives review</title>
+  <desc id="mem3-d">A comparison of two accuracy statements for the same survey. The weak statement gives a single RMSE figure with no context. The defensible statement gives the same figure plus the six facts that make it checkable: which points were withheld as checkpoints, the horizontal and vertical CRS including realisation, the maximum residual as well as the root-mean-square, the number of observations per point, the software and grid versions used, and the date. A note observes that the second statement is not longer out of caution but because each omitted fact is a question a reviewer will otherwise ask months later.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="860" height="360" fill="var(--surface)"/>
+  <rect x="40" y="50" width="360" height="230" rx="10" fill="var(--surface)" stroke="var(--accent-red)" stroke-width="1.7"/>
+  <text x="220" y="82" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-red)">weak statement</text>
+  <text x="220" y="146" text-anchor="middle" font-size="12.5" fill="var(--text)">"Horizontal RMSE 0.024 m,</text>
+  <text x="220" y="170" text-anchor="middle" font-size="12.5" fill="var(--text)">vertical RMSE 0.038 m."</text>
+  <text x="220" y="222" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">Against what? Measured how?</text>
+  <text x="220" y="244" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">On which points, in which frame?</text>
+  <rect x="450" y="50" width="370" height="230" rx="10" fill="var(--primary-050)" stroke="var(--accent-green)" stroke-width="1.7"/>
+  <text x="635" y="82" text-anchor="middle" font-size="13" font-weight="700" fill="var(--accent-green)">defensible statement</text>
+  <g font-size="11.5" fill="var(--text)">
+    <text x="480" y="114" text-anchor="start">· 3 of 9 points withheld as checkpoints</text>
+    <text x="480" y="138" text-anchor="start">· EPSG:25832 + EPSG:7837 (DHHN2016)</text>
+    <text x="480" y="162" text-anchor="start">· RMSE 0.024 m, maximum 0.041 m</text>
+    <text x="480" y="186" text-anchor="start">· ≥ 5 observations per control point</text>
+    <text x="480" y="210" text-anchor="start">· PROJ 9.4 with de_adv_BETA2007 grid</text>
+    <text x="480" y="234" text-anchor="start">· measured 2026-06-14, run id 4f2c9a</text>
+  </g>
+  <text x="430" y="320" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">Every extra line answers a question a reviewer would otherwise ask months later.</text>
+  <text x="430" y="344" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">The grid version matters most of all: without it, the figure cannot be reproduced even from the same imagery.</text>
+</svg>
+
+*Figure 3 — The accuracy figure is the least interesting part of an accuracy statement. What makes it defensible is the six lines that say how it was obtained, and all six come free from the manifest.*
+
+### Thresholds are a contract, not a preference
+
+A threshold that the pipeline chose is a preference; one that traces to a specification is a contract. The difference matters when a run fails the gate at the end of a long day, because a preference invites negotiation and a contract does not. Record, next to each threshold, the clause or standard it came from and the date it was agreed. It costs one field in the configuration and it is what makes a refusal to publish defensible rather than inconvenient.
 
 ## Parameter deep-dive
 

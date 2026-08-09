@@ -1,3 +1,13 @@
+---
+title: "DEM/DSM Generation & Raster Export Automation"
+description: "Turn dense point clouds into DSM and DTM surfaces with PDAL, export validated Cloud-Optimized GeoTIFFs with rasterio, and derive contours and hillshade with GDAL."
+slug: dem-dsm-generation-raster-export-automation
+type: overview
+breadcrumb: "DEM & Export"
+datePublished: 2026-06-11
+dateModified: 2026-08-09
+---
+
 # DEM/DSM Generation & Raster Export Automation
 
 The final stage of a drone photogrammetry pipeline is where geometry becomes a deliverable: a dense point cloud or reconstructed mesh has to be resampled into survey-grade raster surfaces that a GIS, a hydrologist, or a stockpile-volume report can consume directly. For UAV operators, surveying technicians, and Python GIS developers the hard engineering problem here is not calling one tool once — it is producing a Digital Surface Model (DSM), a Digital Terrain Model (DTM, the bare-earth surface), and their derivatives *deterministically*: same point cloud, same configuration, same bytes out, with an explicit horizontal and vertical coordinate reference system (CRS) baked into every file. A DEM that is internally smooth but sits 30 m too high because someone rasterized ellipsoidal heights against an orthometric expectation is worse than no DEM at all, because it looks correct.
@@ -7,6 +17,7 @@ Python is the right automation layer for this because the entire raster toolchai
 <svg viewBox="0 0 760 528" role="img" aria-label="DEM and raster export pipeline as a directed acyclic graph: a dense point cloud is ground-and-surface classified, then rasterized into a DSM from first returns and a DTM from ground-only points, both are void-filled, exported as a Cloud-Optimized GeoTIFF with compression and overviews, contour and hillshade derivatives are generated, and everything is validated into deliverables." xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:760px;display:block;margin:1.5rem auto;">
   <title>DEM and raster export pipeline DAG</title>
   <desc>A top-down flowchart. A dense point cloud feeds ground and surface classification. Classification branches into two parallel rasterization nodes: a DSM built from first returns and a DTM built from ground-only points. Both merge into a void-filling node, then a Cloud-Optimized GeoTIFF export node applying compression and overviews, then a contour and hillshade derivative node, and finally a validated-deliverables node.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="760" height="528" fill="var(--surface)"/>
   <defs>
     <marker id="dem-arr" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto">
       <path d="M0,0 L0,6 L8,3 z" fill="currentColor"/>
@@ -131,6 +142,42 @@ def fill_dem_voids(src_path: str, dst_path: str,
 
 Returning the pre-fill void fraction is deliberate: it turns a silent quality problem into a value the orchestrator can threshold on. A 3% void fraction is routine; a 40% void fraction means the grid resolution is finer than the data supports, and patching it produces a smooth-looking lie. Gate on the fraction, do not just fill and forget.
 
+<svg viewBox="40 96 790 284" role="img" aria-labelledby="dsm-t dsm-d" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;font-family:var(--font-sans)">
+  <title id="dsm-t">DSM and DTM through the same terrain cross-section</title>
+  <desc id="dsm-d">A terrain cross-section carrying a building, a stand of trees and an open field. The digital surface model follows the top of everything: it rides over the roof and over the canopy. The digital terrain model follows the bare ground, passing beneath both. Between the two surfaces the vertical gap is labelled as canopy height over the trees and building height over the roof. Over the open field the two surfaces coincide, which is the region where a ground-classification error is invisible. A note states that the difference of the two rasters is the normalised height model.</desc>
+  <rect class="svg-canvas" x="40" y="96" width="790" height="284" fill="var(--surface)"/>
+  <path d="M60,300 C160,296 220,290 300,288 C380,286 470,292 560,288 C650,284 740,292 800,290 L800,340 L60,340 Z" fill="var(--surface-2)" stroke="none"/>
+  <path d="M60,300 C160,296 220,290 300,288 C380,286 470,292 560,288 C650,284 740,292 800,290" fill="none" stroke="var(--accent-green)" stroke-width="2.8"/>
+  <path d="M300,288 V190 H420 V288" fill="var(--surface-3)" stroke="var(--border-strong)" stroke-width="1.5"/>
+  <g fill="var(--accent-green)" opacity="0.35">
+    <ellipse cx="540" cy="220" rx="34" ry="30"/>
+    <ellipse cx="600" cy="208" rx="38" ry="34"/>
+    <ellipse cx="660" cy="226" rx="32" ry="28"/>
+  </g>
+  <g stroke="var(--border-strong)" stroke-width="2">
+    <line x1="540" y1="240" x2="540" y2="288"/>
+    <line x1="600" y1="234" x2="600" y2="288"/>
+    <line x1="660" y1="248" x2="660" y2="290"/>
+  </g>
+  <path d="M60,300 C160,296 220,290 300,288 L300,190 L420,190 L420,288 C470,290 500,262 540,190 C570,166 630,166 660,198 C700,240 750,290 800,290" fill="none" stroke="var(--primary)" stroke-width="2.8" stroke-dasharray="8 4"/>
+  <text x="140" y="278" text-anchor="middle" font-size="12" font-weight="700" fill="var(--accent-green)">DTM — bare ground</text>
+  <text x="180" y="178" text-anchor="middle" font-size="12" font-weight="700" fill="var(--primary-700)">DSM — first return, tops of everything</text>
+  <g stroke="var(--accent-gold)" stroke-width="1.8">
+    <line x1="360" y1="190" x2="360" y2="288"/>
+    <line x1="352" y1="190" x2="368" y2="190"/>
+    <line x1="352" y1="288" x2="368" y2="288"/>
+    <line x1="600" y1="176" x2="600" y2="288"/>
+    <line x1="592" y1="176" x2="608" y2="176"/>
+    <line x1="592" y1="288" x2="608" y2="288"/>
+  </g>
+  <text x="348" y="244" text-anchor="end" font-size="11.5" font-weight="700" fill="var(--accent-gold)">building height</text>
+  <text x="614" y="130" text-anchor="start" font-size="11.5" font-weight="700" fill="var(--accent-gold)">canopy height</text>
+  <text x="740" y="320" text-anchor="middle" font-size="11.5" fill="var(--text-soft)">open field: the two coincide</text>
+  <text x="430" y="360" text-anchor="middle" font-size="12" font-weight="650" fill="var(--text)">DSM − DTM is the normalised height model, and every stage below produces one or the other, never both by accident.</text>
+</svg>
+
+*Figure 3 — The two surfaces this section produces, seen side-on. Over open ground they are the same raster, which is precisely why a ground-classification fault can pass unnoticed on a flat site and ruin a wooded one.*
+
 ## Cloud-Optimized GeoTIFF Export
 
 A raster that will live in object storage and be read by web maps and remote clients should be a Cloud-Optimized GeoTIFF: internally tiled, with pre-computed overview pyramids and a header laid out so an HTTP range request can fetch one tile without downloading the whole file. Producing a *valid* COG deterministically is where most export pipelines quietly fail — a file can be a perfectly good GeoTIFF and still fail COG validation because its overviews are missing or its blocks are striped rather than tiled. rasterio drives GDAL's dedicated `COG` driver, which enforces the layout rules for you, and the choice between rasterio and raw GDAL for this step is weighed in [GDAL vs Rasterio for DEM and orthomosaic export](https://www.dronephotogrammetry.org/dem-dsm-generation-raster-export-automation/gdal-vs-rasterio-for-raster-export/).
@@ -207,6 +254,18 @@ def derive_contours(dem_path: str, gpkg_path: str, interval: float = 1.0) -> Non
 
 Two choices dominate derivative quality. `z_factor` must be `1.0` when horizontal and vertical units match (both metres); it exists precisely to correct the pathological case of a DEM in geographic degrees with elevation in metres, where an uncorrected hillshade renders as noise. The contour `interval` should match the vertical accuracy of the survey — emitting 0.1 m contours from a DEM whose vertical RMSE is 0.15 m manufactures precision that is not in the data. Tooling trade-offs between GDAL's command-line utilities and the rasterio/NumPy path for these derivatives are compared in [GDAL vs Rasterio for DEM and orthomosaic export](https://www.dronephotogrammetry.org/dem-dsm-generation-raster-export-automation/gdal-vs-rasterio-for-raster-export/).
 
+## Choosing the Delivery Grid Before Anything Is Rasterised
+
+Every stage above produces rasters, and every raster needs a grid: an origin, a cell size and a coordinate reference system. Deciding those once, at the top of the pipeline, removes a family of problems that are tedious to fix afterwards.
+
+**Align the grid origin to a round number** in the delivery CRS rather than letting it fall wherever the data's bounding box happens to start. Two surveys of the same site flown a year apart will otherwise land on grids offset by a fraction of a cell, and every change-detection subtraction between them silently resamples one onto the other — introducing an interpolation error into precisely the measurement the comparison exists to make.
+
+**Derive the cell size from the point density**, then round it to a value a human would choose. A DEM at 4.7 cm is no more accurate than one at 5 cm and is considerably harder to talk about; a DEM at 2 cm from data that supports 5 cm is a raster with holes and a false claim of detail.
+
+**Fix the CRS before rasterising, not after.** Reprojecting a finished elevation raster resamples heights, which smooths real terrain features and shifts the exact cell boundaries the grid alignment above was chosen to preserve. Reprojecting the point cloud first costs nothing extra and keeps the raster a single, un-resampled product.
+
+None of these three is expensive to decide and all three are expensive to change once a client has the first delivery. They belong in the project configuration alongside the accuracy class, not in whichever stage first needs a number.
+
 ## Stage Parameter Reference
 
 These are the thresholds, driver options, and datum settings that govern behaviour across the four stages. Treat the defaults as starting points to tune per platform and per scene, not universal constants.
@@ -236,6 +295,7 @@ Raster-export failures are usually deterministic and detectable in Python well b
 <svg viewBox="0 0 760 320" role="img" aria-label="Triage tree from a failed or wrong raster export to its root cause. Excessive NoData points to a resolution finer than point density; a large vertical offset points to an ellipsoidal versus orthometric datum mismatch; a failed COG validation points to missing overviews or striped blocks; and terrain spikes in the DTM point to vegetation left in the ground class. Each branch is labelled with its programmatically detectable symptom." xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:760px;display:block;margin:1.5rem auto;">
   <title>Raster-export failure-mode triage tree</title>
   <desc>A decision tree. The root, a failed or wrong raster export, branches into four detectable symptoms, each leading to a root cause. Branch one: void fraction above threshold leads to resolution finer than point density. Branch two: mean elevation offset near the geoid separation leads to ellipsoidal versus orthometric datum mismatch. Branch three: cog_validate returns false leads to missing overviews or non-tiled blocks. Branch four: high local slope variance in bare earth leads to vegetation left in the ground class.</desc>
+  <rect class="svg-canvas" x="0" y="0" width="760" height="320" fill="var(--surface)"/>
   <defs>
     <marker id="dem-tarr" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto">
       <path d="M0,0 L0,6 L8,3 z" fill="currentColor"/>
