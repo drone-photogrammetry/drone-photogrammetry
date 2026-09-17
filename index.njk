@@ -27,11 +27,13 @@ permalink: /index.html
       scaling bottlenecks — each with copy-ready Python you can drop into your own pipeline.
     </p>
     <p class="hero-text hero-scope">
-      {{ collections.content | length }} pages across four sections now cover the whole chain —
+      {{ collections.content | length }} pages across six sections now cover the whole chain —
       ingestion and flight geometry, feature matching and bundle adjustment, ground control and
-      datum handling, and surface generation through to web delivery — including unattended job
-      orchestration, GPU-accelerated dense matching, RTK/PPK geotagging, contour and hillshade
-      derivation, and serving orthomosaics as web tiles.
+      datum handling, surface generation through to web delivery, point cloud classification and
+      3D deliverables, and calibrated multispectral and thermal mapping — including unattended job
+      orchestration, camera calibration and lens models, containerised workers, volume and change
+      computation, vegetation index pipelines, orthomosaic radiometry, and publishing rasters to
+      STAC and object storage.
     </p>
     <div class="hero-cta">
       {% for s in sections %}
@@ -48,7 +50,7 @@ permalink: /index.html
 <section class="home-sections">
   <div class="section-head">
     <h2>What you'll find here</h2>
-    <p>Four focused areas, each a complete workflow from ingestion through reconstruction to survey-grade export and web delivery.</p>
+    <p>Six focused areas, each a complete workflow from ingestion through reconstruction to survey-grade export, 3D deliverables and calibrated index mapping.</p>
   </div>
   <div class="card-grid">
     {% for s in sections %}
@@ -72,8 +74,8 @@ permalink: /index.html
 
 <section class="home-featured">
   <div class="section-head">
-    <h2>New: five topic areas added this release</h2>
-    <p>Each opens onto its own in-depth guides, wired into the sections they extend.</p>
+    <h2>New in this release</h2>
+    <p>Two new sections and six new topic areas, each opening onto its own in-depth guides and wired into the work they extend.</p>
   </div>
   <div class="related-grid">
     {% for n in featured.newTopics %}
@@ -105,28 +107,38 @@ permalink: /index.html
   </div>
 </section>
 
-<section class="home-featured">
+<section class="home-catalogue">
   <div class="section-head">
-    <h2>Every in-depth guide</h2>
-    <p>The full catalogue, grouped by the topic each guide sits under.</p>
+    <h2>The complete catalogue</h2>
+    <p>Every topic on the site with the guides beneath it, grouped by section.</p>
   </div>
+
   {% for s in sections %}
-  <div class="catalogue-section">
-    <h3 class="catalogue-heading" style="--accent-l: {{ s.color }}; --accent-d: {{ s.colorDark }}">
-      <a href="{{ site.url }}{{ s.url }}">{{ s.label }}</a>
-    </h3>
-    {% for t in (s.url | childrenOf) %}
-    <div class="catalogue-topic">
-      <p class="catalogue-topic-title"><a href="{{ site.url }}{{ t.url }}">{{ t.title }}</a></p>
-      {% if t.children.length %}
-      <ul class="catalogue-list">
-        {% for leaf in t.children %}
-        <li><a href="{{ site.url }}{{ leaf.url }}">{{ leaf.title }}</a></li>
-        {% endfor %}
-      </ul>
-      {% endif %}
+  {% set topics = s.url | childrenOf %}
+  <div class="cat-band" style="--accent-l: {{ s.color }}; --accent-d: {{ s.colorDark }}">
+    <div class="cat-band-head">
+      <span class="cat-band-icon">{{ s.icon | safe }}</span>
+      <h3 class="cat-band-title"><a href="{{ site.url }}{{ s.url }}">{{ s.label }}</a></h3>
+      <span class="cat-band-count">{{ topics | length }} topic{% if topics.length != 1 %}s{% endif %}</span>
+      <a class="cat-band-more" href="{{ site.url }}{{ s.url }}">Section overview <span aria-hidden="true">→</span></a>
     </div>
-    {% endfor %}
+    <div class="cat-grid">
+      {% for t in topics %}
+      <article class="cat-card">
+        <h4 class="cat-card-title"><a href="{{ site.url }}{{ t.url }}">{{ t.title }}</a></h4>
+        {% if t.children.length %}
+        <p class="cat-card-count">{{ t.children | length }} guide{% if t.children.length != 1 %}s{% endif %}</p>
+        <ul class="cat-card-links">
+          {% for leaf in t.children %}
+          <li><a href="{{ site.url }}{{ leaf.url }}">{{ leaf.title }}</a></li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="cat-card-count">Topic page</p>
+        {% endif %}
+      </article>
+      {% endfor %}
+    </div>
   </div>
   {% endfor %}
 </section>

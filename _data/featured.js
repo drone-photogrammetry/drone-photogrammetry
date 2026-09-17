@@ -15,35 +15,42 @@ module.exports = {
     "/ground-control-point-optimization-coordinate-sync/troubleshooting-gcp-and-coordinate-errors/resolving-vertical-datum-mismatch-in-gcp-heights/",
     "/dem-dsm-generation-raster-export-automation/exporting-cloud-optimized-geotiffs-with-rasterio/fixing-cog-validation-errors-in-gdal/",
     "/dem-dsm-generation-raster-export-automation/troubleshooting-dem-and-raster-export-failures/decoding-gdal-cannot-allocate-memory-on-export/",
+    "/point-cloud-processing-and-3d-deliverables/troubleshooting-point-cloud-processing-failures/fixing-las-scale-and-offset-precision-loss/",
+    "/multispectral-thermal-and-index-mapping-pipelines/troubleshooting-multispectral-and-thermal-failures/resolving-panel-detection-failures-in-calibration/",
   ],
 
-  // Added in the maturity phase: five new topic areas, each with its own
-  // in-depth guides beneath it.
+  // Added in the authority phase: two new sections and the topic areas that
+  // extend the existing ones, each with its own in-depth guides beneath it.
   newTopics: [
     {
-      url: "/core-photogrammetry-fundamentals-for-python-pipelines/orchestrating-photogrammetry-jobs-with-python-schedulers/",
+      url: "/point-cloud-processing-and-3d-deliverables/",
+      section: "point-cloud-processing-and-3d-deliverables",
+      blurb: "A whole new section: classifying with PDAL, volumes and stockpiles, meshes and textures, change detection between epochs, and point cloud interchange.",
+    },
+    {
+      url: "/multispectral-thermal-and-index-mapping-pipelines/",
+      section: "multispectral-thermal-and-index-mapping-pipelines",
+      blurb: "A whole new section: radiometric calibration, band alignment, vegetation indices with rasterio, and thermal orthomosaics that hold their values.",
+    },
+    {
+      url: "/core-photogrammetry-fundamentals-for-python-pipelines/containerising-photogrammetry-workers-with-docker/",
       section: "core-photogrammetry-fundamentals-for-python-pipelines",
-      blurb: "Run a fleet unattended: staged scheduling, memory-based admission control, resumable stages and durable run state.",
+      blurb: "Reproducible workers: pinned images, GPU passthrough, bind mounts that do not surprise you, and memory limits that fail loudly.",
     },
     {
-      url: "/automated-image-alignment-feature-matching-workflows/gpu-acceleration-for-dense-matching-in-python/",
+      url: "/automated-image-alignment-feature-matching-workflows/camera-calibration-and-lens-models-in-python/",
       section: "automated-image-alignment-feature-matching-workflows",
-      blurb: "Where a GPU actually helps, how to size work to device memory, and how to keep a CPU fallback that gives the same answer.",
+      blurb: "Brown-Conrady models from a calibration flight, when to fix versus optimise intrinsics, rolling shutter, and diagnosing doming.",
     },
     {
-      url: "/ground-control-point-optimization-coordinate-sync/rtk-ppk-geotagging-workflows-in-python/",
+      url: "/ground-control-point-optimization-coordinate-sync/checkpoint-based-accuracy-validation-in-python/",
       section: "ground-control-point-optimization-coordinate-sync",
-      blurb: "Turn a post-processed trajectory into centimetre-accurate camera stations, lever arm and epoch included.",
+      blurb: "RMSE that means something: unbiased splits, blunder detection with a robust scale, and a machine-readable accuracy manifest.",
     },
     {
-      url: "/dem-dsm-generation-raster-export-automation/deriving-contours-and-hillshade-with-gdal/",
+      url: "/dem-dsm-generation-raster-export-automation/publishing-rasters-to-stac-and-object-storage/",
       section: "dem-dsm-generation-raster-export-automation",
-      blurb: "Contours, slope, aspect and hillshade from one smoothed surface, at an interval the measured accuracy supports.",
-    },
-    {
-      url: "/dem-dsm-generation-raster-export-automation/tiling-and-serving-orthomosaics-as-xyz-tiles/",
-      section: "dem-dsm-generation-raster-export-automation",
-      blurb: "Publish a 40-gigapixel orthomosaic to a browser: the Web Mercator grid, the zoom range, and pyramid versus on-demand.",
+      blurb: "The last mile: STAC items derived from the raster, multipart uploads, range requests without a tile server, and versioned deliverables.",
     },
   ],
 };

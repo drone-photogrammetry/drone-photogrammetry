@@ -46,4 +46,24 @@ module.exports = [
       "Rasterize dense point clouds into DSM and DTM surfaces with PDAL, export validated Cloud-Optimized GeoTIFFs with rasterio, derive contours and hillshade with GDAL, and serve the result as web tiles.",
     icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h20"/><path d="M4 16l4.5-6.5L12 14l3-4.5L20 16"/><path d="M2 20l6-3 4 2 4-2 6 3"/></svg>',
   },
+  {
+    slug: "point-cloud-processing-and-3d-deliverables",
+    url: "/point-cloud-processing-and-3d-deliverables/",
+    label: "Point Clouds & 3D",
+    color: "#a8203f",
+    colorDark: "#ff92a6",
+    blurb:
+      "Classify dense clouds, measure volumes with a defensible uncertainty, difference two epochs, and turn reconstructions into meshes and interchange formats that survive the trip to a client.",
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7Z"/><path d="M3.5 7 12 11.5 20.5 7"/><path d="M12 11.5v10"/><circle cx="8" cy="9.2" r="1" fill="currentColor" stroke="none"/><circle cx="16" cy="9.2" r="1" fill="currentColor" stroke="none"/></svg>',
+  },
+  {
+    slug: "multispectral-thermal-and-index-mapping-pipelines",
+    url: "/multispectral-thermal-and-index-mapping-pipelines/",
+    label: "Multispectral & Thermal",
+    color: "#4338ca",
+    colorDark: "#aab6fd",
+    blurb:
+      "Calibrate reflectance, co-register narrow bands, compute vegetation indices that compare across flights, and process radiometric thermal imagery into temperature rasters.",
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5h18M3 12h18M3 17.5h18"/><path d="M7 4.5v4M12 10v4M17 15.5v4"/></svg>',
+  },
 ];

@@ -143,7 +143,11 @@
     if (!article) return;
     var heads = article.querySelectorAll("h2");
     heads.forEach(function (h2) {
-      if (!/^(faq|frequently asked questions)\b/i.test(h2.textContent.trim())) return;
+      // markdown-it-anchor prefixes the heading with a "#" permalink, so the
+      // raw textContent reads "# FAQ" — strip it before matching, exactly as
+      // the TOC builder below does.
+      var heading = h2.textContent.replace(/^#\s*/, "").trim();
+      if (!/^(faq|frequently asked questions)\b/i.test(heading)) return;
       var node = h2.nextElementSibling;
       var groups = [];
       var currentGroup = null;
@@ -161,7 +165,16 @@
         var details = document.createElement("details");
         details.className = "faq-accordion";
         var summary = document.createElement("summary");
-        summary.innerHTML = g.question.innerHTML;
+        // The question goes in ONE element. A summary laid out with
+        // space-between treats every child as a flex item, so a bare
+        // innerHTML copy sends any inline <code> or <em> to its own line.
+        var label = document.createElement("span");
+        label.className = "faq-question";
+        label.innerHTML = g.question.innerHTML;
+        // A <summary> is itself a control, so a permalink anchor inside it is a
+        // nested interactive element. Drop every link the heading carried.
+        label.querySelectorAll("a").forEach(function (a) { a.remove(); });
+        summary.appendChild(label);
         details.appendChild(summary);
         var body = document.createElement("div");
         body.className = "faq-body";
